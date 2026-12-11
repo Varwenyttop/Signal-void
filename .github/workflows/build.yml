@@ -39,6 +39,12 @@ jobs:
           S=android/app/src/main/res/values/styles.xml
           sed -i '/name="AppTheme.NoActionBar"/a\        <item name="android:windowFullscreen">true</item>' $S
 
+      - name: Force Java 17 for Capacitor
+        run: |
+          echo "org.gradle.java.home=$JAVA_HOME_17_X64" >> android/gradle.properties
+          sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' android/app/capacitor.build.gradle || true
+          sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' android/build.gradle || true
+
       - name: Sync web assets
         run: npx cap sync android
 
