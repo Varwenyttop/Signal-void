@@ -17,11 +17,12 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Java 17
+      # Устанавливаем Java 21, так как Capacitor 7 требует её
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
-          java-version: '17'
+          java-version: '21'
 
       - name: Install dependencies
         run: npm install
@@ -42,16 +43,7 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      - name: Force Java 17 and Clean
-        run: |
-          export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
-          echo "Using JAVA_HOME: $JAVA_HOME"
-          cd android
-          ./gradlew clean
-          echo "org.gradle.java.home=$JAVA_HOME" >> gradle.properties
-          find . -type f -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' {} +
-          find . -type f -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' {} +
-
+      # Добавляем зеркало, чтобы избежать ошибки 429
       - name: Use Maven Mirror
         run: |
           cat .github/workflows/mirror.gradle >> android/build.gradle
