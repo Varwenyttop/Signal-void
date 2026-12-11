@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
@@ -39,19 +39,29 @@ jobs:
           S=android/app/src/main/res/values/styles.xml
           sed -i '/name="AppTheme.NoActionBar"/a\        <item name="android:windowFullscreen">true</item>' $S
 
-      - name: Force Java 17 for Capacitor
-        run: |
-          echo "org.gradle.java.home=$JAVA_HOME_17_X64" >> android/gradle.properties
-          sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' android/app/capacitor.build.gradle || true
-          sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' android/build.gradle || true
-
       - name: Sync web assets
         run: npx cap sync android
+
+      # --- ЖЕСТКОЕ ИСПРАВЛЕНИЕ ВЕРСИИ JAVA ---
+      - name: Force Java 17 and Clean
+        run: |
+          # Заставляем Gradle использовать Java 17, которая установлена в системе
+          export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
+          echo "Using JAVA_HOME: $JAVA_HOME"
+          cd android
+          # Очищаем кэш на всякий случай
+          ./gradlew clean
+          # Принудительно переопределяем версию Java в настройках проекта
+          echo "org.gradle.java.home=$JAVA_HOME" >> gradle.properties
+          # Убираем жесткую привязку к 21 версии, если она где-то осталась
+          find . -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' {} +
+          find . -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' {} +
 
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
+          # Запускаем сборку
           ./gradlew assembleDebug
 
       - uses: actions/upload-artifact@v4
