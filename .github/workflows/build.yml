@@ -42,26 +42,24 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      # --- ЖЕСТКОЕ ИСПРАВЛЕНИЕ ВЕРСИИ JAVA ---
       - name: Force Java 17 and Clean
         run: |
-          # Заставляем Gradle использовать Java 17, которая установлена в системе
           export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java))))
           echo "Using JAVA_HOME: $JAVA_HOME"
           cd android
-          # Очищаем кэш на всякий случай
           ./gradlew clean
-          # Принудительно переопределяем версию Java в настройках проекта
           echo "org.gradle.java.home=$JAVA_HOME" >> gradle.properties
-          # Убираем жесткую привязку к 21 версии, если она где-то осталась
           find . -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_21/JavaVersion.VERSION_17/g' {} +
           find . -name "*.gradle" -exec sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' {} +
+
+      - name: Use Maven Mirror
+        run: |
+          cat .github/workflows/mirror.gradle >> android/build.gradle
 
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
-          # Запускаем сборку
           ./gradlew assembleDebug
 
       - uses: actions/upload-artifact@v4
