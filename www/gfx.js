@@ -1170,7 +1170,7 @@ void main(){
     SCR[0].t.needsUpdate = true;
     // 1: log text
     x = SCR[1].x; x.fillStyle = '#020a14'; x.fillRect(0, 0, W, H); x.fillStyle = '#5cf'; x.font = '10px monospace';
-    hexLines.shift(); hexLines.push(Array.from({ length: 6 }, () => Math.floor(Math.random() * 65535).toString(16).padStart(4, '0')).join(' ')); hexLines.forEach((l, i) => x.fillText(l, 6, 14 + i * 12));
+    hexLines.shift(); hexLines.push(Array.from({ length: 6 }, () => Math.floor(Math.random() * 65535).toString(16).padStart(4, '0')).join(' ')); hexLines.forEach((l, i) => x.fillText(l, 6, 14 + i * 12)); if (S.pipe) { x.fillStyle = '#fd4'; x.fillText('RAW ' + S.pipe[0] + '  FIL ' + S.pipe[1] + '  DEC ' + S.pipe[2] + '  ANL ' + S.pipe[3], 6, H - 6); }
     SCR[1].t.needsUpdate = true;
     // 2: radar
     x = SCR[2].x; x.fillStyle = '#021008'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(80,255,120,.4)'; for (let r = 20; r <= 70; r += 25) { x.beginPath(); x.arc(W / 2, H / 2, r, 0, 6.283); x.stroke(); }

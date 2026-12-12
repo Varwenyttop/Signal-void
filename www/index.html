@@ -48,6 +48,22 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
 .q .bar{width:100%;height:9px}
 .shopRow{display:flex;justify-content:space-between;align-items:center;border:1px solid #385;padding:6px 8px;margin-bottom:6px;font-size:13px}
 .shopRow .pbtn{margin:0;padding:6px 10px;font-size:13px}
+
+#pipe{font-size:11px;margin:0 0 6px;color:#9fc;white-space:nowrap;overflow-x:auto}
+#term .top .tb{font-size:11px;padding:5px 7px}
+.view{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+@media (max-width:560px){.view{grid-template-columns:1fr}}
+.h{font-size:12px;margin:2px 0 4px;color:#9fc}
+.sl{display:flex;align-items:center;gap:6px;font-size:12px}.sl span{width:70px}.sl input{flex:1;height:28px;margin:2px 0}
+.itm{border:1px solid #385;padding:4px 6px;margin-bottom:4px;font-size:12px;cursor:pointer}
+.itm.sel{background:#0f3a1a;border-color:#8f8}.itm .bar{margin-top:3px}
+#filtCv,#spg{width:100%;height:100px;background:#010;border:1px solid #8f8;display:block}
+.pbtn.small{font-size:12px;padding:6px 10px;margin:4px 6px 0 0}
+#msgBox{border:1px solid #8f8;padding:6px 8px;font-size:13px;min-height:84px;white-space:pre-wrap;background:#010a04;line-height:1.35}
+#entTxt{font-size:12px;margin:4px 0}
+#actHelp{font-size:10px;opacity:.75;line-height:1.35;margin-top:4px}
+#loreTxt{font-size:12px;margin-top:6px;color:#fd8;white-space:pre-wrap}
+.coreRow{font-size:12px;border:1px dashed #385;padding:4px 6px;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -62,6 +78,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
     <div class="bar" title="Фонарь"><div id="batFill"></div></div>
     <div class="bar" title="Выносливость"><div id="stFill"></div></div>
     <div id="carryTxt"></div>
+    <div id="pipeTxt" style="font-size:11px;opacity:.85"></div>
   </div>
   <div id="compass"><div id="arrow">▲</div><div id="dist"></div></div>
   <div id="toast" class="hide"></div>
@@ -75,25 +92,77 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
 
 <div id="term" class="hide">
   <div class="top">
-    <button class="pbtn act" id="tabScan">СКАНЕР</button>
-    <button class="pbtn" id="tabShop">УЛУЧШЕНИЯ</button>
+    <button class="pbtn tb act" data-v="scan">СКАНЕР</button>
+    <button class="pbtn tb" data-v="filt">ФИЛЬТР</button>
+    <button class="pbtn tb" data-v="deco">ДЕКОДЕР</button>
+    <button class="pbtn tb" data-v="anal">АНАЛИЗ</button>
+    <button class="pbtn tb" data-v="shop">УЛУЧШ.</button>
     <span class="sp"></span>
     <span id="crT"></span>
-    <button class="pbtn" id="closeT">✕ ВЫЙТИ</button>
+    <button class="pbtn" id="closeT">✕</button>
   </div>
-  <div id="scanView">
+  <div id="pipe"></div>
+
+  <div class="view" id="v_scan">
     <div>
-      <canvas id="spec" width="640" height="120"></canvas>
+      <canvas id="spec" width="640" height="110"></canvas>
       <input type="range" id="tune" min="0" max="1000" value="500">
       <div id="lockTxt"></div>
       <button class="pbtn" id="capture">ЗАХВАТИТЬ СИГНАЛ</button>
     </div>
     <div>
-      <div style="font-size:13px;margin-bottom:6px">РАСШИФРОВКА:</div>
-      <div id="queue"></div>
+      <div class="h">ЗАПИСИ В ХРАНИЛИЩЕ <span id="stor"></span></div>
+      <div id="rawList"></div>
     </div>
   </div>
-  <div id="shopView" class="hide">
+
+  <div class="view hide" id="v_filt">
+    <div>
+      <canvas id="filtCv" width="520" height="100"></canvas>
+      <div class="sl"><span>Частота</span><input type="range" id="fA" min="0" max="100" value="50"></div>
+      <div class="sl"><span>Фаза</span><input type="range" id="fB" min="0" max="100" value="50"></div>
+      <div class="sl"><span>Усиление</span><input type="range" id="fC" min="0" max="100" value="50"></div>
+      <div id="clarTxt" style="font-size:12px"></div>
+      <div class="bar" style="width:100%"><div id="clarBar" style="width:0%"></div></div>
+      <button class="pbtn small" id="fApply">ПРИМЕНИТЬ</button><button class="pbtn small" id="fAuto">АВТО (10 с)</button>
+    </div>
+    <div>
+      <div class="h">ВЫБЕРИ ЗАПИСЬ ДЛЯ ОЧИСТКИ</div>
+      <div id="filtList"></div>
+    </div>
+  </div>
+
+  <div class="view hide" id="v_deco">
+    <div>
+      <canvas id="spg" width="520" height="100"></canvas>
+      <div style="font-size:10px;opacity:.8;margin:3px 0">AM — несущая и два боковых • FM — широкая волна • PSK — ступеньки фазы</div>
+      <button class="pbtn small dec" data-m="AM">AM</button><button class="pbtn small dec" data-m="FM">FM</button><button class="pbtn small dec" data-m="PSK">PSK</button>
+      <div id="decInfo" style="font-size:12px;margin-top:4px"></div>
+    </div>
+    <div>
+      <div class="h">ГОТОВЫ К ДЕКОДИРОВАНИЮ</div>
+      <div id="decList"></div>
+      <div class="h">ЯДРА ДЕКОДЕРА</div>
+      <div id="coreList"></div>
+    </div>
+  </div>
+
+  <div class="view hide" id="v_anal">
+    <div>
+      <div id="msgBox">Выбери расшифрованную запись справа.</div>
+      <div id="entTxt"></div>
+      <button class="pbtn small act1" data-a="arch">АРХИВ</button><button class="pbtn small act1" data-a="trans">ПЕРЕДАТЬ</button><button class="pbtn small act1" data-a="tri">ТРИАНГУЛЯЦИЯ</button><button class="pbtn small act1" data-a="quar">КАРАНТИН</button>
+      <div id="actHelp">Архив — безопасно, мало кредитов (голос даёт фрагмент истории). Передать — ×1.8 кредитов. Триангуляция — найти источник: посылка. Карантин — безопасно уничтожить сигнал. Следи за энтропией и структурой: некоторые сигналы опасны.</div>
+    </div>
+    <div>
+      <div class="h">РАСШИФРОВАНО</div>
+      <div id="doneList"></div>
+      <button class="pbtn small" id="loreBtn">ИСТОРИЯ</button>
+      <div id="loreTxt"></div>
+    </div>
+  </div>
+
+  <div class="hide" id="v_shop">
     <div id="shopList"></div>
     <button class="pbtn" id="qBtn" style="font-size:12px;padding:6px 10px;margin-right:8px">Графика</button>
     <button class="pbtn" id="resetBtn" style="font-size:12px;padding:6px 10px;border-color:#a55;color:#f88">Сбросить сохранение</button>
@@ -106,8 +175,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
   <h1>SIGNAL VOID</h1>
   <p>Ты один на удалённой радиостанции. Ночью в лесу что-то бродит.</p>
   <p>1. Зайди в домик и подойди к терминалу — нажми ДЕЙСТВИЕ.<br>
-     2. Настрой частоту ползунком и захвати сигнал. Расшифровка идёт в фоне.<br>
-     3. Некоторые сигналы приводят к посылкам — иди по лучу света, подбери и принеси к домику.<br>
+     2. Сигнал проходит 4 ступени: СКАНЕР (поймать) → ФИЛЬТР (очистить) → ДЕКОДЕР (выбрать верную модуляцию) → АНАЛИЗ (решить, что с ним делать). Обработка идёт в фоне.<br>
+     3. Некоторые сигналы приводят к посылкам — иди по лучу света, подбери и принеси к домику. Но есть и опасные сигналы.<br>
      4. Тварь двигается, только когда ты на неё не смотришь. Свети фонарём — она отступает. В зоне домика ты в безопасности.</p>
   <p style="opacity:.7">Левая половина экрана — движение, правая — обзор. Телефон держи горизонтально.</p>
   <button id="startBtn">НАЧАТЬ</button>
