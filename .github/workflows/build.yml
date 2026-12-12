@@ -46,7 +46,7 @@ jobs:
       # Добавляем зеркало, чтобы избежать ошибки 429
       - name: Use Maven Mirror
         run: |
-          cat .github/workflows/mirror.gradle >> android/build.gradle
+          echo "allprojects { repositories { google(); mavenCentral(); maven { url 'https://maven.google.com' } } }" >> android/build.gradle
 
       - name: Build debug APK
         run: |
