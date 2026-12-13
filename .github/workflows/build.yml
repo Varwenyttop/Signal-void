@@ -26,6 +26,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      # Устанавливаем ffmpeg для конвертации аудио
+      - name: Install ffmpeg for voice generation
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      # Генерируем голоса (если что-то пойдет не так, сборка продолжится)
       - name: Voices from Hugging Face (Piper TTS)
         continue-on-error: true
         run: |
@@ -48,7 +53,7 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      # ВОТ ОН, ВОЛШЕБНЫЙ БЛОК КЭШИРОВАНИЯ КЛЮЧА (ОБНОВЛЕНИЯ ПОВЕРХ СТАРОЙ ВЕРСИИ):
+      # Кэширование ключа для обновления поверх старой версии
       - name: Cache Android Debug Keystore
         uses: actions/cache@v4
         with:
