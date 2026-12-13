@@ -17,7 +17,6 @@ jobs:
         with:
           node-version: '22'
 
-      # Устанавливаем Java 21, так как Capacitor 7 требует её
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
@@ -43,10 +42,19 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      # Добавляем зеркало, чтобы избежать ошибки 429
+      # ДОБАВЛЯЕМ ЗЕРКАЛО MAVEN (чтобы не было ошибки 429)
       - name: Use Maven Mirror
         run: |
           echo "allprojects { repositories { google(); mavenCentral(); maven { url 'https://maven.google.com' } } }" >> android/build.gradle
+
+      # ВОТ ОН, ВОЛШЕБНЫЙ БЛОК КЭШИРОВАНИЯ КЛЮЧА:
+      - name: Cache Android Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ runner.os }}-debug-keystore-${{ github.ref }}
+          restore-keys: |
+            ${{ runner.os }}-debug-keystore-
 
       - name: Build debug APK
         run: |
