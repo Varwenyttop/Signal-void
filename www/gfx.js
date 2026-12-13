@@ -331,6 +331,7 @@ void main(){
   // =====================================================================
   const avoid = [];
   function free(x, z, extra) {
+    if (window.EXTRA && EXTRA.blocked && GFX.surface && EXTRA.blocked(x, z)) return false;
     if (hgt(x, z) < -0.35) return false;
     if (z > 0 && Math.abs(x - pathX(z)) < 3.2 + (extra || 0)) return false;
     for (const a of avoid) if (Math.hypot(x - a[0], z - a[1]) < a[2] + (extra || 0)) return false;
@@ -519,7 +520,7 @@ void main(){
         }
       }
     }
-    for (const k in IM) { const r = IM[k]; r.m.count = r.n; r.m.instanceMatrix.needsUpdate = true; r.m.instanceColor.needsUpdate = true; }
+    for (const k in IM) { const r = IM[k]; r.m.count = r.n; r.m.instanceMatrix.updateRange.count = Math.max(1, r.n) * 16; r.m.instanceColor.updateRange.count = Math.max(1, r.n) * 3; r.m.instanceMatrix.needsUpdate = true; r.m.instanceColor.needsUpdate = true; }
     mushPts.setDrawRange(0, mp); mushPts.attributes.position.needsUpdate = true;
   }
   GFX.stream = function (px, pz, budget) {
@@ -1285,7 +1286,7 @@ void main(){
   const _cs = new THREE.Vector3();
   GFX.tick = function (dt, tt, gh, e, cp) {
     RAIN.material.uniforms.uCam.value.copy(cp); GFX.uTime.value = tt; const night = e.night ? 1 : 0, nl = 1 - e.light;
-    scrT -= dt; if (scrT <= 0) { scrT = 0.12; drawScreens(tt); } drawClock(gh);
+    scrT -= dt; if (scrT <= 0 && Math.hypot(cp.x, cp.z) < 18) { scrT = 0.12; drawScreens(tt); } drawClock(gh);
     ledT -= dt; if (ledT <= 0) { ledT = 0.25; for (const l of leds) l.visible = rr() > 0.25; }
     dishGroup.rotation.y += dt * 0.12;
     const bl = Math.sin(tt * 3) > 0.2; for (const b of blinkers) b.visible = bl;

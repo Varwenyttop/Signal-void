@@ -520,6 +520,37 @@ function chooseScenario() {
   if (cr && Math.hypot(cr.x, cr.z) > 40 && Math.hypot(P.x - cr.x, P.z - cr.z) > 25 && r < 0.4) return 'ambush';
   return r < 0.5 ? 'stalker' : r < 0.78 ? 'mimic' : r < 0.9 ? 'intruder' : 'blackout';
 }
+// ---------- пугающее поведение ----------
+function sting(v) { screech(); fearBoost = v || 0.6; ent.blink = 0.35; ent.scares++; ent.hunt = ent.scares >= ent.huntAt; }
+function vanish(t) { ent.gone = true; ent.act = null; ent.state = 'haunt'; ent.t = t || rnd(5, 11); ent.chaseT = 0; ent.g.position.set(P.x + 60, 0, P.z); }
+function haunt(dt, d, dot, pIn) {
+  const g = ent.g, f = Math.max(0.01, Math.hypot(fwd.x, fwd.z)), fx = fwd.x / f, fz = fwd.z / f;
+  const put = (x, z) => { g.position.set(x, hgt(x, z), z); ent.gone = false; };
+  ent.t -= dt; ent.at += dt;
+  if (!ent.act) {
+    if (ent.t > 0 || hid && Math.random() < 0.98) return;
+    if (ent.hunt) { put(P.x - fx * 16, P.z - fz * 16); ent.state = 'chase'; ent.lostT = 0; ent.mem.seen = { x: P.x, z: P.z, t: ent.age }; screech(); return; }
+    const list = (pIn || hid ? ['knock', 'window', 'steps'] : ['behind', 'cross', 'follow', 'steps']).filter(a => a !== ent.last);
+    ent.act = ent.last = list[(Math.random() * list.length) | 0]; ent.at = 0; ent.n = 0; ent.look = 0;
+    if (ent.act === 'behind') { const x = P.x - fx * 3.2, z = P.z - fz * 3.2; if (insideCab(x, z) || !losClear(P.x, P.z, x, z)) return vanish(2); put(x, z); }
+    else if (ent.act === 'follow') { const x = P.x - fx * 18, z = P.z - fz * 18; if (insideCab(x, z)) return vanish(2); put(x, z); }
+    else if (ent.act === 'cross') { ent.dir = Math.random() < 0.5 ? 1 : -1; put(P.x + fx * 13 + fz * 8 * ent.dir, P.z + fz * 13 - fx * 8 * ent.dir); ent.vx = -fz * ent.dir * 11; ent.vz = fx * ent.dir * 11; }
+    else if (ent.act === 'window') { const w = GFX.windows.filter(w => w.entry); if (!w.length) return vanish(2); const o = w[(Math.random() * w.length) | 0].out; put(o.x, o.z); }
+    return;
+  }
+  const looking = !ent.gone && dot > 0.7 && !hid;
+  switch (ent.act) {
+    case 'knock': if (ent.at > 0.55 * (ent.n + 1) + (ent.n > 2 ? 1.6 : 0)) { ent.n++; door.shake = 0.6; noiseBurst(110, 1, 'lowpass', 0.14, 0.9, panOf(-P.x, 3.7 - P.z)); if (ent.n >= 6) { fearBoost = 0.35; ent.scares++; vanish(); } } break;
+    case 'steps': if (ent.at > ent.n * (0.6 - ent.n * 0.04)) { ent.n++; noiseBurst(170, 1, 'lowpass', 0.12, 0.12 + ent.n * 0.09, panOf(-fx, -fz)); if (ent.n > 7) { noiseBurst(1300, 5, 'bandpass', 1.2, 0.3, 0); fearBoost = 0.4; ent.scares++; vanish(); } } break;
+    case 'cross': g.position.x += ent.vx * dt; g.position.z += ent.vz * dt; g.position.y = hgt(g.position.x, g.position.z); if (ent.at > 1.5) { ent.scares++; fearBoost = 0.3; vanish(); } break;
+    case 'follow': if (!looking) { const k = Math.min(1, 4.5 * dt / d); g.position.x += (P.x - g.position.x) * k; g.position.z += (P.z - g.position.z) * k; g.position.y = hgt(g.position.x, g.position.z); }
+      if (d < 3 && looking) { sting(0.8); vanish(); } else if (d < 1.8 || ent.at > 18) vanish(); break;
+    default: // behind, window: стоит и смотрит, пока не заметят
+      if (ent.look) { if (ent.at - ent.look > 0.6) vanish(); }
+      else if (looking && d < 12) { ent.look = ent.at; sting(ent.act === 'behind' ? 0.9 : 0.7); }
+      else { if (ent.at > ent.n * 2.2) { ent.n++; noiseBurst(500, 3, 'bandpass', 0.9, 0.16, panOf(g.position.x - P.x, g.position.z - P.z)); } if (ent.at > 9) vanish(); }
+  }
+}
 function spawnEntity(force) {
   const scn = force || chooseScenario(); let x, z, state = 'lurk', extra = {};
   const ring = () => { for (let t = 0; t < 20; t++) { const a = rnd(0, 6.283), r = rnd(52, 66), px = P.x + Math.cos(a) * r, pz = P.z + Math.sin(a) * r; if (hgt(px, pz) > -0.4 && !insideCab(px, pz)) return [px, pz]; } return [P.x + 55, P.z]; };
@@ -535,10 +566,12 @@ function spawnEntity(force) {
     entry: null, atDoor: false, atWin: false, leaving: false, brk: 0, brkHits: 0, houseQ: null, houseT: 0, checkT: 0, knowSpot: null, adapt: 0, cr: 0, dir: Math.random() < 0.5 ? -1 : 1, chaseT: 0, lostT: 0,
     nT: tt, seenNow: false, suspicion: 0, vault: null, wasIn: false, goal: null, peekLook: 0, then: 'lurk', nf: 1 + Math.min(0.4, save.mon.nights * 0.03), ignoreWalls: false, openT: 0 }, extra);
   if (scn === 'blackout') ent.mem.seen = { x: 0, z: 2, t: 0 };
+  ent.scares = 0; ent.huntAt = Math.max(3, 6 - Math.floor(save.mon.nights / 4)); ent.hunt = false; ent.at = 0; ent.gone = false; ent.act = null; ent.life += 60;
+  if (ent.state === 'lurk') { ent.state = 'haunt'; vanish(rnd(3, 7)); }
 }
 function removeEntity() { if (ent) { scene.remove(ent.g); ent = null; } fear = 0; fearBoost = 0; GFX.flicker = 0; $('radar').classList.add('hide'); }
 function die() {
-  if (dead) return; dead = true; if (hid) { const s = hid.spot; P.set(s.cam.x, 0.06, s.cam.z); exitHide(true); } screech(); fearBoost = 1; closeTerm();
+  if (dead) return; if (ent && !ent.hunt) { if (hid) exitHide(true); sting(1); vanish(10); return; } dead = true; if (hid) { const s = hid.spot; P.set(s.cam.x, 0.06, s.cam.z); exitHide(true); } screech(); fearBoost = 1; closeTerm();
   setTimeout(() => $('dead').classList.remove('hide'), 900);
   setTimeout(() => {
     removeEntity(); P.set(0, 0.06, 5.5); yaw = 0; pitch = 0; carry = null; flashOn = false; spot.visible = false; beam.visible = false; save.credits = Math.floor(save.credits * 0.75); persist(); $('dead').classList.add('hide'); dead = false;
@@ -578,12 +611,13 @@ function updateEntity(dt, moving, sprinting) {
   for (const n of noises) if (n.t > ent.nT) { if (Math.hypot(n.x - gx, n.z - gz) < n.r) { ent.mem.heard = { x: n.x, z: n.z, t: ent.age }; if (['lurk', 'stalk', 'search', 'mimic'].includes(ent.state) && !dead) { ent.state = 'investigate'; ent.goal = { x: n.x, z: n.z }; ent.t = 12; } } }
   ent.nT = tt;
   let sp = 0, tx = null, tz = null, mood = 1, face = null;
-  const toState = (s, t) => { ent.state = s; if (t !== undefined) ent.t = t; };
+  const toState = (s, t) => { if (s === 'lurk') { s = 'haunt'; t = rnd(4, 9); ent.act = null; } ent.state = s; if (t !== undefined) ent.t = t; };
   if (dead) { mood = 2; sp = d > 1.15 ? 7 : 0; tx = P.x; tz = P.z; face = { x: P.x, z: P.z }; }
   else {
     ent.stillT = (!flashOn && !moving && !hid && d > 7) ? ent.stillT + dt : 0;
     if (nearFire(P.x, P.z) && d < 22 && !['flee', 'peek'].includes(ent.state)) toState('flee', 4);
     switch (ent.state) {
+      case 'haunt': haunt(dt, d, dot, pIn); mood = ent.act === 'follow' || ent.look ? 2 : 0; sp = ent.act === 'cross' || (ent.act === 'follow' && !seen) ? 6 : 0; face = ent.act === 'cross' ? { x: g.position.x + ent.vx, z: g.position.z + ent.vz } : { x: P.x, z: P.z }; break;
       case 'lurk': mood = 0; ent.t -= dt; if (!seen) { g.position.x += -uz * ent.dir * 0.9 * dt; g.position.z += ux * ent.dir * 0.9 * dt; } if (lit) toState('flee', 2); else if (ent.t <= 0 || d < 26) { toState('stalk'); ent.unseenT = 0; } break;
       case 'stalk': {
         const k = known() || (ent.age < 25 ? { x: P.x, z: P.z } : null);
@@ -689,9 +723,10 @@ function updateEntity(dt, moving, sprinting) {
   g.lookAt(face.x, g.position.y, face.z);
   ent.cr += ((insideCab(g.position.x, g.position.z) ? 1 : 0) - ent.cr) * Math.min(1, dt * 3); g.scale.setScalar(0.88 - 0.16 * ent.cr);
   if (ent.state !== 'ambush') ent.g.userData.eyes.forEach(e => { e.visible = true; });
-  const mv2 = Math.abs(sp) > 0.3; if (mv2) ent.phase += dt * Math.abs(sp) * 1.7;
+  const mv2 = Math.abs(sp) > 0.3 && !ent.gone; if (mv2) ent.phase += dt * Math.abs(sp) * 1.7;
   GFX.entityAnim(g, ent.phase, tt, mood, seen, mv2, ent.cr);
   if (ent.blink > 0) { ent.blink -= dt; g.visible = (Math.floor(ent.blink * 30) % 2) === 0; } else g.visible = true;
+  if (ent.state !== 'haunt') ent.gone = false; else if (ent.gone) g.visible = false;
   // sounds
   const pan = panOf(-ux, -uz);
   if (mv2 && d < 55) { ent.stepT -= dt; if (ent.stepT <= 0) { ent.stepT = clamp(1.3 / Math.abs(sp), 0.22, 0.9); noiseBurst(mIn ? 600 : 150, 1, 'lowpass', 0.2, 0.5 * (1 - d / 55), pan); } }
@@ -702,7 +737,7 @@ function updateEntity(dt, moving, sprinting) {
   if (!dead) {
     if (ent.life <= 0) removeEntity();
     else if (E.light > 0.35) { removeEntity(); save.credits += 30; persist(); toast('☀ Рассвет. Ты пережил ночь: +◈30', 4000); }
-    else if (d < 1.3 && !hid && (mIn === pIn || d < 0.9)) die();
+    else if (d < 1.3 && !hid && ent.state !== 'haunt' && (mIn === pIn || d < 0.9)) die();
   }
 }
 function triggerAlarm() { alarmCd = 25; alarmFlash = 1; let k = 0; const iv = setInterval(() => { beep(k % 2 ? 900 : 1400, 0.18, 0.18); if (++k > 5) clearInterval(iv); }, 220); }
@@ -722,6 +757,7 @@ function contextHint() {
   if (!power && nearShed()) return 'ДЕЙСТВИЕ: запустить генератор';
   if (nearDoor()) { const s = door.state; return s === 'open' ? 'ДЕЙСТВИЕ: закрыть дверь' : s === 'closed' ? (upl('lock') ? 'ДЕЙСТВИЕ: запереть дверь' : 'ДЕЙСТВИЕ: открыть дверь') : s === 'locked' ? 'ДЕЙСТВИЕ: отпереть дверь' : 'ДЕЙСТВИЕ: починить дверь (◈20)'; }
   const sp = nearSpot(); if (sp) return 'ДЕЙСТВИЕ: спрятаться (' + sp.name + ')';
+  const it = EXTRA.near(P); if (it) return 'ДЕЙСТВИЕ: ' + it.label();
   if (!carry && nearCrate()) return 'ДЕЙСТВИЕ: взять посылку'; return null;
 }
 function useAction() {
@@ -731,6 +767,7 @@ function useAction() {
   if (!power && nearShed()) { restorePower(); return; }
   if (nearDoor()) { toggleDoor(); return; }
   const sp = nearSpot(); if (sp) { enterHide(sp); return; }
+  const it = EXTRA.near(P); if (it) { it.use({ toast, tea: () => { stamina = maxStam(); fear = 0; fearBoost = 0; }, beep, credits: n => { save.credits += n; persist(); }, battery: () => { battery = maxBatt(); }, signal: () => { if (sigs.length < 4) addSig(); }, noise: r => noiseEvent(P.x, P.z, r) }); beep(420, 0.08, 0.08); return; }
   const c = !carry && nearCrate();
   if (c) { scene.remove(c.g); crates.splice(crates.indexOf(c), 1); carry = { val: c.val }; beep(500, 0.1, 0.1); toast('Посылка у тебя. Неси к домику!'); }
 }
@@ -773,7 +810,8 @@ function update(dt) {
   collide();
   const gy = GFX.ground(P.x, P.z); P.y += (gy - P.y) * Math.min(1, dt * 14);
   if (moving) { bob += dt * (sprinting ? 11 : 7); const k = Math.floor(bob / Math.PI); if (k !== lastStep) { lastStep = k; stepSound(surf); } }
-  fov += ((sprinting ? 78 : 72) - fov) * Math.min(1, dt * 6);
+  EXTRA.update(dt, P, moving, { beep });
+  fov += ((EXTRA.zoom ? 22 : sprinting ? 78 : 72) - fov) * Math.min(1, dt * 6);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   if (dead && ent) {
     const mx = ent.g.position.x - P.x, mz = ent.g.position.z - P.z, dist = Math.hypot(mx, mz) || 1;
