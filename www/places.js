@@ -6,7 +6,7 @@ function poi(i, j) {
   if (H(i, j, 1) > 0.6) return null;
   const x = i * S + (H(i, j, 2) - 0.5) * 30, z = j * S + (H(i, j, 3) - 0.5) * 30;
   if (Math.hypot(x, z) < 32 || GFX.surface(x, z) !== 'grass') return null;
-  return { id: i + ',' + j, x, z, type: (H(i, j, 4) * 6) | 0, ry: H(i, j, 5) * 6.283 };
+  return { id: i + ',' + j, x, z, type: (H(i, j, 4) * 9) | 0, ry: H(i, j, 5) * 6.283 };
 }
 EXTRA.blocked = (x, z) => { const p = poi(Math.round(x / S), Math.round(z / S)); return !!p && Math.hypot(x - p.x, z - p.z) < 5; };
 
@@ -37,9 +37,16 @@ GFX.init = function (renderer, scene) {
     { r: 1.1, glow: [0.22, 1.35, 0.3], label: 'починить ретранслятор', parts: [[B(1.2, 0.2, 1.2), stone, 0, 0.1, 0], [B(0.7, 1.3, 0.5), metal, 0, 0.85, 0], [B(0.5, 0.35, 0.05), dark, 0, 1.15, 0.27], [C(0.03, 0.05, 3), metal, -0.2, 3, 0], [new THREE.TorusGeometry(0.4, 0.03, 5, 14), metal, -0.2, 3.6, 0], [C(0.5, 0.1, 0.18, 14), 0xb8b8b0, 0.25, 2.4, 0.1, 1.2], [C(0.025, 0.025, 1.5, 5), dark, 0.6, 0.05, 0.5, 0, 0.8, 1.5708]],
       use: a => { a.signal(); a.credits(10); a.toast('Ретранслятор ожил. В эфире новый сигнал, +◈10'); } },
     { r: 1.2, glow: [-0.45, 0.92, 0], label: 'прочитать записку', parts: [[B(2, 0.1, 0.55), wood, 0, 0.55, 0], [B(2, 0.45, 0.08), wood, 0, 1, -0.28, -0.15], [B(0.12, 0.55, 0.5), dark, -0.85, 0.27, 0], [B(0.12, 0.55, 0.5), dark, 0.85, 0.27, 0], [B(0.3, 0.01, 0.4), 0xd8d0b8, -0.45, 0.61, 0, 0, 0.4], [C(0.07, 0.07, 0.25), 0x3a6a4a, 0.55, 0.73, 0]],
-      use: (a, p) => a.toast(notes[(H(p.x, p.z, 7) * notes.length) | 0], 7000) },
+      repeat: true,
+      use: (a, p) => { const i = (H(p.x, p.z, 7) * notes.length) | 0; a.voice('note' + i); a.toast(notes[i], 7000); } },
     { r: 1.1, glow: [0, 2.05, 0.16], label: 'ударить в рельс (шум)', parts: [[B(0.14, 2.4, 0.14), wood, -0.8, 1.2, 0], [B(0.14, 2.4, 0.14), wood, 0.8, 1.2, 0], [B(1.9, 0.12, 0.16), wood, 0, 2.35, 0], [C(0.015, 0.015, 0.45, 4), dark, 0, 2.1, 0], [B(1.1, 0.16, 0.12), rust, 0, 1.82, 0], [B(0.08, 0.5, 0.08), metal, 0.65, 0.3, 0.2, 0, 0, 0.5]], repeat: true,
-      use: a => { a.beep(620, 1.4, 0.3); a.noise(70); a.toast('Звон разносится далеко по лесу.'); } }
+      use: a => { a.beep(620, 1.4, 0.3); a.noise(70); a.toast('Звон разносится далеко по лесу.'); } },
+    { r: 0.9, glow: [0, 2.3, 0], label: 'снять трубку', repeat: true, parts: [[B(0.9, 2.2, 0.15), rust, 0, 1.1, -0.35], [B(0.15, 2.2, 0.8), rust, -0.45, 1.1, 0], [B(0.15, 2.2, 0.8), rust, 0.45, 1.1, 0], [B(1.1, 0.12, 0.95), metal, 0, 2.2, 0], [B(0.4, 0.5, 0.15), dark, 0, 1.3, -0.22], [C(0.05, 0.05, 0.35), dark, 0.16, 1.3, -0.1]],
+      use: a => { a.beep(425, 0.8, 0.15); setTimeout(() => a.voice('lore' + (Math.random() * 12 | 0)), 1100); } },
+    { r: 0.8, glow: [0, 0.75, 0], label: 'собрать грибы', parts: [[C(0.4, 0.5, 0.45), wood, 0, 0.22, 0], ...ring(9, 0.75, (x, z) => [C(0.03, 0.05, 0.2), 0xd8d0b8, x, 0.1, z]), ...ring(9, 0.75, (x, z) => [new THREE.ConeGeometry(0.11, 0.1, 8), 0x9a3020, x, 0.23, z])],
+      use: a => { const n = 4 + (Math.random() * 9 | 0); a.tea(); a.credits(n); a.toast('Грибы собраны: силы вернулись, +◈' + n); } },
+    { r: 1, glow: [0, 1.5, 0], label: 'включить брошенный магнитофон', repeat: true, parts: [[B(1.2, 0.08, 0.7), wood, 0, 0.75, 0], [B(0.1, 0.75, 0.6), wood, -0.5, 0.37, 0], [B(0.1, 0.75, 0.6), wood, 0.5, 0.37, 0], [B(0.7, 0.35, 0.3), metal, 0, 0.97, 0], [C(0.1, 0.1, 0.04, 12), dark, -0.18, 1, 0.16, 1.5708], [C(0.1, 0.1, 0.04, 12), dark, 0.18, 1, 0.16, 1.5708]],
+      use: a => { a.beep(180, 0.15, 0.2); a.voice('note' + (Math.random() * 6 | 0)); } }
   ];
   init.apply(this, arguments);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), gm = new THREE.MeshBasicMaterial({ color: 0xffd27a }), gg = new THREE.SphereGeometry(0.06, 6, 5);
