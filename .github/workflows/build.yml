@@ -26,6 +26,12 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Voices from Hugging Face (Piper TTS)
+        continue-on-error: true
+        run: |
+          pip install piper-tts
+          python3 tools/voices.py piper
+
       - name: Add Android platform
         run: npx cap add android
 
@@ -42,12 +48,7 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      # ДОБАВЛЯЕМ ЗЕРКАЛО MAVEN (чтобы не было ошибки 429)
-      - name: Use Maven Mirror
-        run: |
-          echo "allprojects { repositories { google(); mavenCentral(); maven { url 'https://maven.google.com' } } }" >> android/build.gradle
-
-      # ВОТ ОН, ВОЛШЕБНЫЙ БЛОК КЭШИРОВАНИЯ КЛЮЧА:
+      # ВОТ ОН, ВОЛШЕБНЫЙ БЛОК КЭШИРОВАНИЯ КЛЮЧА (ОБНОВЛЕНИЯ ПОВЕРХ СТАРОЙ ВЕРСИИ):
       - name: Cache Android Debug Keystore
         uses: actions/cache@v4
         with:
