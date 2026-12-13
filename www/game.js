@@ -5,9 +5,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- save ----------
-const defSave = () => ({ credits: 0, up: { gain: 0, stam: 0, batt: 0, cores: 0, buf: 0 }, decoded: 0, q: 3, qManual: false, v: 3, pipe: { n: 0, items: [] }, lore: [], quar: 0 });
+const defSave = () => ({ credits: 0, up: { gain: 0, stam: 0, batt: 0, cores: 0, buf: 0, autof: 0, analyzer: 0, shoes: 0, light2: 0, motion: 0, lock: 0, door: 0, boards: 0, bunker: 0, alarm: 0 }, decoded: 0, q: 3, qManual: false, v: 4, pipe: { n: 0, items: [] }, lore: [], quar: 0, mon: { heat: {}, nights: 0 } });
 let save = defSave();
-try { const s = JSON.parse(localStorage.getItem('sv_save') || 'null'); if (s && s.up) save = Object.assign(defSave(), s); if (!save.v || save.v < 2) { save.v = 2; if (!save.qManual) save.q = 3; } save.up = Object.assign({ gain: 0, stam: 0, batt: 0, cores: 0, buf: 0 }, save.up); if (!save.pipe || !save.pipe.items) save.pipe = { n: 0, items: [] }; if (!save.lore) save.lore = []; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem('sv_save') || 'null'); if (s && s.up) save = Object.assign(defSave(), s); if (!save.v || save.v < 2) { save.v = 2; if (!save.qManual) save.q = 3; } save.up = Object.assign(defSave().up, save.up); if (!save.mon || !save.mon.heat) save.mon = { heat: {}, nights: 0 }; save.v = 4; if (!save.pipe || !save.pipe.items) save.pipe = { n: 0, items: [] }; if (!save.lore) save.lore = []; } catch (e) {}
 function persist() { try { localStorage.setItem('sv_save', JSON.stringify(save)); } catch (e) {} }
 
 // ---------- renderer ----------
@@ -63,7 +63,7 @@ let ent = null, entTimer = 40, pendingEnt = false, fear = 0, hbT = 0;
 let E = { a: 0, light: 0, night: true };
 
 // ---------- audio ----------
-let AC = null, fearGain = null, windLP = null, windGain = null, cricketGain = null, droneGain = null, noiseBuf = null;
+let rainGain = null, AC = null, fearGain = null, windLP = null, windGain = null, cricketGain = null, droneGain = null, noiseBuf = null;
 function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
@@ -76,6 +76,7 @@ function initAudio() {
     const s2 = AC.createBufferSource(); s2.buffer = noiseBuf; s2.loop = true;
     const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7;
     fearGain = AC.createGain(); fearGain.gain.value = 0; s2.connect(bp); bp.connect(fearGain); fearGain.connect(AC.destination); s2.start();
+    const s3 = AC.createBufferSource(); s3.buffer = noiseBuf; s3.loop = true; const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500; rainGain = AC.createGain(); rainGain.gain.value = 0; s3.connect(hp); hp.connect(rainGain); rainGain.connect(AC.destination); s3.start();
     // crickets
     const co = AC.createOscillator(); co.frequency.value = 4300; const cg = AC.createGain(); cg.gain.value = 0.5;
     const lfo = AC.createOscillator(); lfo.frequency.value = 9; const lg = AC.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(cg.gain);
@@ -169,11 +170,12 @@ function bindBtn(id, down, up) {
   const u = () => { el.classList.remove('on'); if (up) up(); };
   el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); el.addEventListener('pointerleave', u);
 }
+bindBtn('bBreath', () => { breathHeld = true; }, () => { breathHeld = false; });
 bindBtn('bUse', () => useAction()); bindBtn('bLight', () => toggleLight()); bindBtn('bRun', () => { running = true; }, () => { running = false; });
 function toggleLight() {
-  if (termOpen || dead) return;
+  if (termOpen || dead || hid) return;
   if (!flashOn && battery <= 1) { toast('Фонарь разряжен. Зарядка — у домика.'); return; }
-  flashOn = !flashOn; spot.visible = flashOn; beam.visible = flashOn; beep(flashOn ? 900 : 500, 0.05, 0.05);
+  flashOn = !flashOn; spot.visible = flashOn; beam.visible = flashOn; beep(flashOn ? 900 : 500, 0.05, 0.05); noiseEvent(P.x, P.z, 5);
 }
 
 // ---------- signal pipeline ----------
@@ -215,7 +217,7 @@ function showView(v) {
   document.querySelectorAll('#term .tb').forEach(b => b.classList.toggle('act', b.dataset.v === v)); renderAll();
 }
 document.querySelectorAll('#term .tb').forEach(b => { b.onclick = () => showView(b.dataset.v); });
-function openTerm() { termOpen = true; mv.x = mv.y = 0; $('term').classList.remove('hide'); $('hint').classList.add('hide'); showView(view); if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
+function openTerm() { if (!power) { toast('Нет питания. Генератор у сарая.'); return; } termOpen = true; mv.x = mv.y = 0; $('term').classList.remove('hide'); $('hint').classList.add('hide'); showView(view); if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); }
 function closeTerm() { termOpen = false; $('term').classList.add('hide'); }
 $('closeT').onclick = closeTerm;
 
@@ -264,7 +266,7 @@ $('fApply').onclick = () => {
 };
 $('fAuto').onclick = () => {
   const it = getItem(selRaw); if (!it || it.stage !== 'raw') { toast('Выбери запись'); return; }
-  it.stage = 'autofil'; it.prog = 0; it.dt = 10; selRaw = null; persist(); beep(600, 0.1, 0.08); renderAll();
+  it.stage = 'autofil'; it.prog = 0; it.dt = 10 - 2 * upl('autof'); selRaw = null; persist(); beep(600, 0.1, 0.08); renderAll();
 };
 function renderDeco() {
   const box = $('decList'); box.innerHTML = ''; const fl = stg('fil');
@@ -318,8 +320,8 @@ function renderAnal() {
   else {
     const p = it.bad ? 0.75 : (1 - it.q) * 0.7;
     mb.textContent = baseLines(it).map((l, i) => garble(l, p, it.id * 10 + i)).join('\n') + (it.bad ? '\n[декодер не подошёл — сигнал искажён]' : '');
-    const e = clamp(it.ent + (hsh(it.id * 3) - 0.5) * (1 - it.q) * 0.5, 0, 1);
-    $('entTxt').innerHTML = 'Энтропия: <b style="color:' + (e > 0.72 ? '#f66' : '#8f8') + '">' + e.toFixed(2) + '</b> &nbsp; Чистота: ' + Math.round(it.q * 100) + '%';
+    const e = clamp(it.ent + (hsh(it.id * 3) - 0.5) * (1 - it.q) * 0.5 * (upl('analyzer') >= 1 ? 0 : 1), 0, 1);
+    $('entTxt').innerHTML = 'Энтропия: <b style="color:' + (e > 0.72 ? '#f66' : '#8f8') + '">' + e.toFixed(2) + '</b> &nbsp; Чистота: ' + Math.round(it.q * 100) + '%' + (upl('analyzer') >= 2 && !it.bad ? ' &nbsp; Тип: <b>' + ({ data: 'телеметрия', coords: 'координаты', voice: 'голос', anom: 'АНОМАЛИЯ' })[it.kind] + '</b>' : '');
   }
   $('loreBtn').textContent = 'ИСТОРИЯ (' + save.lore.length + '/' + LORE.length + ')';
 }
@@ -356,26 +358,46 @@ $('capture').onclick = () => {
   if (items().length >= storCap()) { toast('Хранилище полно — обработай записи или купи расширение'); beep(200, 0.2, 0.1); return; }
   const s = l.s; sigs.splice(sigs.indexOf(s), 1);
   items().push({ id: ++save.pipe.n, kind: s.kind, mod: s.mod, tier: s.tier, noise: s.noise, tgt: s.tgt, ent: s.ent, lore: s.lore, q: 0, stage: 'raw', prog: 0, dt: 0, dec: null, bad: false });
-  persist(); beep(880, 0.2, 0.1); renderAll();
+  persist(); beep(880, 0.2, 0.1); noiseEvent(0, -2, 6); renderAll();
 };
 $('resetBtn').onclick = () => { if (confirm('Удалить прогресс?')) { const q = save.q; save = defSave(); save.q = q; persist(); selRaw = selFil = selDone = null; renderAll(); } };
-const UPS = [
-  { k: 'gain', n: 'Усилитель антенны', d: 'Шире захват и легче фильтр' },
-  { k: 'cores', n: 'Ядра декодера', d: '+1 параллельное декодирование' },
-  { k: 'buf', n: 'Хранилище', d: '+2 слота записей' },
-  { k: 'stam', n: 'Выносливость', d: '+40 к запасу бега' },
-  { k: 'batt', n: 'Аккумулятор фонаря', d: '+50 к заряду' }
+const TREE = [
+  { br: 'СВЯЗЬ', nodes: [
+    { k: 'gain', n: 'Усилитель антенны', d: 'Шире захват, легче фильтр', max: 4, base: 60 },
+    { k: 'cores', n: 'Ядра декодера', d: '+1 параллельное декодирование', max: 4, base: 90, req: [['gain', 1]] },
+    { k: 'buf', n: 'Хранилище', d: '+2 слота записей', max: 4, base: 60 },
+    { k: 'autof', n: 'Автофильтр+', d: 'Быстрее и чище авто-очистка', max: 3, base: 80, req: [['gain', 2]] },
+    { k: 'analyzer', n: 'Анализатор', d: 'Точная энтропия; тип сигнала', max: 2, base: 130, req: [['cores', 1]] }] },
+  { br: 'СНАРЯЖЕНИЕ', nodes: [
+    { k: 'stam', n: 'Выносливость', d: '+40 к запасу бега', max: 4, base: 50 },
+    { k: 'batt', n: 'Аккумулятор фонаря', d: '+50 к заряду', max: 4, base: 50 },
+    { k: 'shoes', n: 'Тихие подошвы', d: 'Тебя слышно на 20% ближе', max: 3, base: 100, req: [['stam', 1]] },
+    { k: 'light2', n: 'Мощный фонарь', d: 'Дольше терпит свет до ярости', max: 3, base: 90, req: [['batt', 1]] },
+    { k: 'motion', n: 'Датчик движения', d: 'Радар и писк, когда рядом что-то есть', max: 3, base: 140, req: [['batt', 2]] }] },
+  { br: 'УБЕЖИЩЕ', nodes: [
+    { k: 'lock', n: 'Засов на дверь', d: 'Дверь можно запереть', max: 1, base: 80 },
+    { k: 'door', n: 'Крепкая дверь', d: 'Дверь дольше ломают', max: 3, base: 100, req: [['lock', 1]] },
+    { k: 'boards', n: 'Заколоченные окна', d: 'В окна не залезть', max: 1, base: 120, req: [['lock', 1]] },
+    { k: 'bunker', n: 'Подпольный бункер', d: 'Лаз под полом — лучшее укрытие', max: 1, base: 400, req: [['door', 1], ['boards', 1]] },
+    { k: 'alarm', n: 'Сигнализация', d: 'Сирена, когда подбираются к дому', max: 3, base: 110, req: [['lock', 1]] }] }
 ];
-const UPMAX = 4, upCost = l => Math.round(60 * Math.pow(l + 1, 1.5));
+const nodeName = k => { for (const b of TREE) for (const n of b.nodes) if (n.k === k) return n.n; return k; };
+const upCost = (n, lv) => Math.round(n.base * Math.pow(lv + 1, 1.45));
 function renderShop() {
-  $('crT').textContent = '◈ ' + save.credits; const box = $('shopList'); box.innerHTML = '';
-  for (const u of UPS) {
-    const lv = save.up[u.k] || 0, row = document.createElement('div'); row.className = 'shopRow';
-    const info = document.createElement('div'); info.textContent = u.n + ' [' + lv + '/' + UPMAX + '] — ' + u.d;
-    const b = document.createElement('button'); b.className = 'pbtn';
-    if (lv >= UPMAX) { b.textContent = 'МАКС'; b.disabled = true; }
-    else { const c = upCost(lv); b.textContent = '◈ ' + c; b.onclick = () => { if (save.credits >= c) { save.credits -= c; save.up[u.k] = lv + 1; persist(); beep(700, 0.15, 0.1); renderAll(); } else toast('Не хватает кредитов'); }; }
-    row.appendChild(info); row.appendChild(b); box.appendChild(row);
+  $('crT').textContent = '◈ ' + save.credits; const box = $('shopList'); box.innerHTML = ''; box.className = 'tree';
+  for (const br of TREE) {
+    const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = br.br; col.appendChild(h);
+    for (const n of br.nodes) {
+      const lv = upl(n.k), need = (n.req || []).filter(r => upl(r[0]) < r[1]).map(r => nodeName(r[0]) + ' ур.' + r[1]);
+      const d = document.createElement('div'); d.className = 'tcard' + (need.length ? ' lock' : '');
+      d.innerHTML = '<b>' + n.n + '</b> ' + '●'.repeat(lv) + '○'.repeat(n.max - lv) + '<br><span>' + n.d + '</span><br>';
+      const b = document.createElement('button'); b.className = 'pbtn small';
+      if (lv >= n.max) { b.textContent = 'МАКС'; b.disabled = true; }
+      else if (need.length) { b.textContent = 'Нужно: ' + need.join(', '); b.disabled = true; }
+      else { const c = upCost(n, lv); b.textContent = '◈ ' + c; b.onclick = () => { if (save.credits >= c) { save.credits -= c; save.up[n.k] = lv + 1; applyUpgrades(); persist(); beep(700, 0.15, 0.1); renderAll(); } else toast('Не хватает кредитов'); }; }
+      d.appendChild(b); col.appendChild(d);
+    }
+    box.appendChild(col);
   }
   $('qBtn').textContent = 'Графика: ' + QN[GFX.q];
 }
@@ -403,7 +425,7 @@ let qT = 0, pipeSaveT = 0;
 function updatePipeline(dt) {
   let changed = false, active = false;
   for (const it of items()) {
-    if (it.stage === 'autofil') { active = true; it.prog += dt / it.dt; if (it.prog >= 1) { it.q = rnd(0.45, 0.6); it.stage = 'fil'; it.prog = 0; changed = true; toast('🎚 Автофильтр завершил запись #' + it.id); } }
+    if (it.stage === 'autofil') { active = true; it.prog += dt / it.dt; if (it.prog >= 1) { it.q = Math.min(0.85, rnd(0.45, 0.6) + 0.1 * upl('autof')); it.stage = 'fil'; it.prog = 0; changed = true; toast('🎚 Автофильтр завершил запись #' + it.id); } }
     else if (it.stage === 'deco') {
       active = true; it.prog += dt / it.dt;
       if (it.prog >= 1) { it.stage = 'done'; if (it.bad) it.q *= 0.35; it.prog = 1; changed = true; toast(it.bad ? '⚠ Запись #' + it.id + ': ошибка декодирования, результат искажён' : '⚙ Запись #' + it.id + ' расшифрована → АНАЛИЗ'); beep(660, 0.25, 0.1); }
@@ -424,130 +446,323 @@ function spawnCrate(mult) {
   }
 }
 
-// ---------- entity ----------
-const SAFE_R = 9, FIRE = { x: 6.5, z: 9.5 };
-const inSafe = () => Math.hypot(P.x, P.z) < SAFE_R || Math.hypot(P.x - FIRE.x, P.z - FIRE.z) < 5;
-let fearBoost = 0;
-function spawnEntity() {
-  for (let t = 0; t < 20; t++) {
-    const a = rnd(0, 6.283), r = rnd(52, 66), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; if (hgt(x, z) < -0.4) continue;
-    const g = GFX.makeEntity(); g.position.set(x, hgt(x, z), z); g.scale.setScalar(0.88); scene.add(g);
-    ent = { g, life: 110, age: 0, state: 'lurk', t: rnd(8, 14), expo: 0, phase: 0, unseenT: 0, stillT: 0, blink: 0, stepT: 0, whT: rnd(3, 7), wp: null, wpT: 0, last: { x: P.x, z: P.z }, dir: Math.random() < 0.5 ? -1 : 1 };
-    return;
-  }
+// ---------- world state: door, hiding, power, weather ----------
+const SAFE_R = 9, FIRE = { x: 6.5, z: 9.5 }, SHED = { x: -9, z: -2.4 }, DOOR_IN = { x: 0, z: 2.4 }, DOOR_OUT = { x: 0, z: 5.5 };
+const upl = k => save.up[k] || 0;
+const insideCab = (x, z) => Math.abs(x) < 4.7 && Math.abs(z) < 3.6;
+const nearFire = (x, z) => Math.hypot(x - FIRE.x, z - FIRE.z) < 5;
+let fearBoost = 0, alarmCd = 0, power = true, blackoutT = 0, hid = null, alarmFlash = 0;
+const door = { state: 'open', ang: 1, hp: 0, shake: 0 };
+const weather = { rain: 0, target: 0, next: 140, flashT: 15, applied: -1 };
+const noises = [];
+function noiseEvent(x, z, r) { noises.push({ x, z, r: r * (1 - 0.3 * weather.rain), t: tt }); if (noises.length > 16) noises.shift(); }
+const doorMaxHP = () => 6 + 5 * upl('door');
+function setDoorState(s) { door.state = s; GFX.doorCol.off = (s === 'open' || s === 'broken'); GFX.door.bar.visible = (s === 'locked'); GFX.door.brace.visible = (s === 'locked' && upl('door') >= 2); if (s === 'locked') door.hp = doorMaxHP(); }
+function toggleDoor() {
+  const s = door.state;
+  if (s === 'open') { setDoorState('closed'); noiseEvent(0, 3.7, 9); noiseBurst(220, 1, 'lowpass', 0.25, 0.35, 0); }
+  else if (s === 'closed') { if (upl('lock')) { setDoorState('locked'); noiseEvent(0, 3.7, 10); beep(180, 0.1, 0.12); } else { setDoorState('open'); noiseEvent(0, 3.7, 8); } }
+  else if (s === 'locked') { setDoorState('open'); noiseEvent(0, 3.7, 8); beep(260, 0.08, 0.08); }
+  else { if (save.credits >= 20) { save.credits -= 20; persist(); setDoorState('closed'); toast('Дверь починена: -◈20'); } else toast('Нужно ◈20 на ремонт двери'); }
 }
-function removeEntity() { if (ent) { scene.remove(ent.g); ent = null; } fear = 0; fearBoost = 0; GFX.flicker = 0; }
+function startBlackout() { power = false; GFX.power = false; blackoutT = 140; closeTerm(); }
+function restorePower() { power = true; GFX.power = true; blackoutT = 0; noiseEvent(SHED.x, SHED.z, 30); noiseBurst(120, 1, 'lowpass', 1.5, 0.5, 0); beep(500, 0.2, 0.1); }
+function applyUpgrades() { GFX.boardWindows(upl('boards') > 0); if (GFX.hatch) GFX.hatch.visible = upl('bunker') > 0; }
+
+// ---------- hiding ----------
+const spotsAvail = () => GFX.hideSpots.filter(s => !s.need || upl(s.need));
+function nearSpot() { let b = null, bd = 1.5; for (const s of spotsAvail()) { const d = Math.hypot(P.x - s.enter.x, P.z - s.enter.z); if (d < bd) { bd = d; b = s; } } return (b && !hid) ? b : null; }
+function enterHide(s) {
+  if (flashOn) toggleLight();
+  hid = { spot: s, breath: 100, gasp: 0, held: false }; closeTerm(); yaw = s.yaw; pitch = s.pitch; save.mon.heat[s.id] = (save.mon.heat[s.id] || 0) + 1; persist();
+  if (ent) { const dd = Math.hypot(ent.g.position.x - s.cam.x, ent.g.position.z - s.cam.z); if (dd < 40 && losClear(s.enter.x, s.enter.z, ent.g.position.x, ent.g.position.z) && ent.seenNow) { ent.knowSpot = s.id; } }
+  const o = $('hideOv'); o.className = 'sp_' + s.id; $('breathWrap').classList.remove('hide'); $('bBreath').classList.remove('hide'); $('bLight').classList.add('hide'); $('bRun').classList.add('hide');
+  beep(240, 0.1, 0.05);
+}
+function exitHide(silent) {
+  if (!hid) return; const s = hid.spot; if (!silent) { P.set(s.exit.x, GFX.ground(s.exit.x, s.exit.z), s.exit.z); }
+  hid = null; $('hideOv').className = 'hide'; $('breathWrap').classList.add('hide'); $('bBreath').classList.add('hide'); $('bLight').classList.remove('hide'); $('bRun').classList.remove('hide');
+}
+let breathHeld = false;
+function updateHide(dt) {
+  if (!hid) return;
+  if (hid.gasp > 0) { hid.gasp -= dt; breathHeld = false; }
+  if (breathHeld && hid.breath > 0 && hid.gasp <= 0) { hid.held = true; hid.breath = Math.max(0, hid.breath - 15 * dt); if (hid.breath <= 0) { hid.held = false; hid.gasp = 3; noiseBurst(500, 2, 'bandpass', 0.5, 0.35, 0); noiseEvent(hid.spot.cam.x, hid.spot.cam.z, 12); } }
+  else { hid.held = false; hid.breath = Math.min(100, hid.breath + 14 * dt); }
+  $('breathBar').style.width = hid.breath + '%'; $('breathBar').style.background = hid.gasp > 0 ? '#f66' : (hid.held ? '#6cf' : '#8f8');
+  yaw = clamp(yaw, hid.spot.yaw - 0.5, hid.spot.yaw + 0.5); pitch = clamp(pitch, hid.spot.pitch - 0.35, hid.spot.pitch + 0.35);
+}
+
+// ---------- line of sight ----------
+function segBox(ax, az, bx, bz, b) {
+  let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+  for (const [p, q, lo, hi] of [[dx, ax, b.x0, b.x1], [dz, az, b.z0, b.z1]]) {
+    if (Math.abs(p) < 1e-9) { if (q < lo || q > hi) return false; } else { let a = (lo - q) / p, c = (hi - q) / p; if (a > c) { const t = a; a = c; c = t; } t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) return false; }
+  }
+  return true;
+}
+function losClear(ax, az, bx, bz) {
+  for (const b of GFX.boxes) { if (b.off) continue; if (segBox(ax, az, bx, bz, b)) return false; }
+  const minx = Math.min(ax, bx) - 3, maxx = Math.max(ax, bx) + 3, minz = Math.min(az, bz) - 3, maxz = Math.max(az, bz) + 3, sx = bx - ax, sz = bz - az, sl = sx * sx + sz * sz || 1e-6;
+  for (const t of GFX.circles) {
+    if (t.r < 0.3 || t.x < minx || t.x > maxx || t.z < minz || t.z > maxz) continue;
+    const u = clamp(((t.x - ax) * sx + (t.z - az) * sz) / sl, 0, 1), px = ax + sx * u - t.x, pz = az + sz * u - t.z; if (px * px + pz * pz < t.r * t.r * 0.8) return false;
+  }
+  return true;
+}
+
+// ---------- entity ----------
+const SCN_NAMES = { stalker: 'stalker', mimic: 'mimic', peek: 'peek', intruder: 'intruder', blackout: 'blackout', ambush: 'ambush' };
+function chooseScenario() {
+  const pin = insideCab(P.x, P.z), r = Math.random();
+  if (pin) return r < 0.45 ? 'intruder' : r < 0.8 ? 'peek' : 'blackout';
+  const cr = crates[0];
+  if (cr && Math.hypot(cr.x, cr.z) > 40 && Math.hypot(P.x - cr.x, P.z - cr.z) > 25 && r < 0.4) return 'ambush';
+  return r < 0.5 ? 'stalker' : r < 0.78 ? 'mimic' : r < 0.9 ? 'intruder' : 'blackout';
+}
+function spawnEntity(force) {
+  const scn = force || chooseScenario(); let x, z, state = 'lurk', extra = {};
+  const ring = () => { for (let t = 0; t < 20; t++) { const a = rnd(0, 6.283), r = rnd(52, 66), px = P.x + Math.cos(a) * r, pz = P.z + Math.sin(a) * r; if (hgt(px, pz) > -0.4 && !insideCab(px, pz)) return [px, pz]; } return [P.x + 55, P.z]; };
+  if (scn === 'stalker') { [x, z] = ring(); }
+  else if (scn === 'mimic') { [x, z] = ring(); state = 'mimic'; }
+  else if (scn === 'peek') { const ws = GFX.windows.filter(w => w.entry); const w = ws[(Math.random() * ws.length) | 0]; x = w.out.x; z = w.out.z; state = 'peek'; extra = { win: w, t: rnd(9, 14) }; }
+  else if (scn === 'intruder') { x = rnd(-3, 3); z = 17; state = 'intrude'; }
+  else if (scn === 'blackout') { x = rnd(-10, 10); z = rnd(36, 46); state = 'search'; startBlackout(); }
+  else { const cr = crates[0]; if (!cr) return spawnEntity('stalker'); x = cr.x + rnd(-6, 6); z = cr.z + rnd(-6, 6); state = 'ambush'; }
+  const g = GFX.makeEntity(); g.position.set(x, hgt(x, z), z); g.scale.setScalar(0.88); scene.add(g);
+  save.mon.nights++; persist();
+  ent = Object.assign({ g, scn, state, t: rnd(8, 14), age: 0, life: scn === 'blackout' ? 140 : 110, phase: 0, expo: 0, unseenT: 0, stillT: 0, blink: 0, stepT: 0, whT: rnd(3, 7), fx: 0, fz: 1, mem: { seen: null, heard: null },
+    entry: null, atDoor: false, atWin: false, leaving: false, brk: 0, brkHits: 0, houseQ: null, houseT: 0, checkT: 0, knowSpot: null, adapt: 0, cr: 0, dir: Math.random() < 0.5 ? -1 : 1, chaseT: 0, lostT: 0,
+    nT: tt, seenNow: false, suspicion: 0, vault: null, wasIn: false, goal: null, peekLook: 0, then: 'lurk', nf: 1 + Math.min(0.4, save.mon.nights * 0.03), ignoreWalls: false, openT: 0 }, extra);
+  if (scn === 'blackout') ent.mem.seen = { x: 0, z: 2, t: 0 };
+}
+function removeEntity() { if (ent) { scene.remove(ent.g); ent = null; } fear = 0; fearBoost = 0; GFX.flicker = 0; $('radar').classList.add('hide'); }
 function die() {
-  if (dead) return; dead = true; screech(); fearBoost = 1; closeTerm();
+  if (dead) return; dead = true; if (hid) { const s = hid.spot; P.set(s.cam.x, 0.06, s.cam.z); exitHide(true); } screech(); fearBoost = 1; closeTerm();
   setTimeout(() => $('dead').classList.remove('hide'), 900);
   setTimeout(() => {
-    removeEntity(); P.set(0, 0.06, 5.5); yaw = 0; pitch = 0; carry = null; flashOn = false; spot.visible = false; beam.visible = false;
-    save.credits = Math.floor(save.credits * 0.75); persist(); $('dead').classList.add('hide'); dead = false;
+    removeEntity(); P.set(0, 0.06, 5.5); yaw = 0; pitch = 0; carry = null; flashOn = false; spot.visible = false; beam.visible = false; save.credits = Math.floor(save.credits * 0.75); persist(); $('dead').classList.add('hide'); dead = false;
+    if (!power) restorePower();
   }, 3200);
 }
+function chooseEntry(gx, gz) {
+  const cost = (px, pz, extra) => Math.hypot(gx - px, gz - pz) / 4 + extra;
+  let best = { type: 'door', c: cost(DOOR_OUT.x, DOOR_OUT.z, door.state === 'open' || door.state === 'broken' ? 0 : door.state === 'closed' ? 1.5 : doorMaxHP() * 1.0) + (save.mon.heat.door || 0) * 0.5 };
+  for (const w of GFX.windows) { if (!w.entry || w.boarded) continue; const c = cost(w.out.x, w.out.z, w.broken ? 0 : 3.5); if (c < best.c) best = { type: 'window', win: w, c }; }
+  return best;
+}
+const circMtx = { x: 0, z: 0 };
+function route(tx, tz, gx, gz, mIn) {
+  const tIn = insideCab(tx, tz); if (tIn === mIn) return { x: tx, z: tz };
+  if (!mIn) {
+    const e = ent.entry || (ent.entry = chooseEntry(gx, gz));
+    if (e.type === 'door') { if (!ent.atDoor && Math.hypot(gx - DOOR_OUT.x, gz - DOOR_OUT.z) > 1.3) return { x: DOOR_OUT.x, z: DOOR_OUT.z }; ent.atDoor = true; return { x: DOOR_IN.x, z: DOOR_IN.z, act: 'door' }; }
+    const w = e.win; if (!ent.atWin && Math.hypot(gx - w.out.x, gz - w.out.z) > 1.0) return { x: w.out.x, z: w.out.z }; ent.atWin = true; return { x: w.inn.x, z: w.inn.z, act: 'window', win: w };
+  }
+  if (!ent.leaving && Math.hypot(gx - DOOR_IN.x, gz - DOOR_IN.z) > 1.3) return { x: DOOR_IN.x, z: DOOR_IN.z };
+  ent.leaving = true; return { x: DOOR_OUT.x, z: DOOR_OUT.z, act: 'door' };
+}
 function updateEntity(dt, moving, sprinting) {
-  const g = ent.g, dx = P.x - g.position.x, dz = P.z - g.position.z, d = Math.max(0.01, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d;
-  camera.getWorldDirection(fwd); const hl = Math.max(0.01, Math.hypot(fwd.x, fwd.z));
-  const dot = (fwd.x * -ux + fwd.z * -uz) / hl, seen = dot > 0.5 && d < 110, lit = flashOn && dot > 0.9 && d < 34;
+  const g = ent.g, gx = g.position.x, gz = g.position.z, dx = P.x - gx, dz = P.z - gz, d = Math.max(0.01, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d;
+  const pIn = insideCab(P.x, P.z), mIn = insideCab(gx, gz); if (mIn !== ent.wasIn) { ent.atDoor = ent.atWin = ent.leaving = false; ent.entry = null; ent.wasIn = mIn; }
   ent.age += dt; ent.life -= dt; const aggr = 1 - clamp(ent.life / 110, 0, 1);
-  let sp = 0, mood = 1, tx = P.x, tz = P.z, moveDir = null;
-  if (dead) { mood = 2; sp = d > 1.15 ? 7 : 0; }
+  camera.getWorldDirection(fwd); const hl = Math.max(0.01, Math.hypot(fwd.x, fwd.z)), dot = (fwd.x * -ux + fwd.z * -uz) / hl;
+  const losAny = losClear(P.x, P.z, gx, gz);
+  const seen = !hid && dot > 0.5 && d < 110 && losAny, lit = !hid && flashOn && dot > 0.9 && d < 34 && losAny;
+  const cosA = ent.fx * ux + ent.fz * uz, visR = flashOn ? 55 : (nearFire(P.x, P.z) ? 32 : (pIn && power ? 26 : 13));
+  const sees = !hid && !dead && d < visR && cosA > 0.4 && (ent.ignoreWalls || losAny);
+  const nr = playerNoiseR(moving, sprinting), hears = !dead && d < nr * (losAny ? 1 : 0.55);
+  ent.seenNow = sees;
+  if (sees) ent.mem.seen = { x: P.x, z: P.z, t: ent.age }; else if (hears) ent.mem.heard = { x: P.x + rnd(-2.5, 2.5), z: P.z + rnd(-2.5, 2.5), t: ent.age };
+  const known = () => { if (sees) return { x: P.x, z: P.z }; const h = ent.mem.heard, s = ent.mem.seen; let b = null; if (h && ent.age - h.t < 8) b = h; if (s && ent.age - s.t < 25 && (!b || s.t > h.t)) b = s; return b; };
+  for (const n of noises) if (n.t > ent.nT) { if (Math.hypot(n.x - gx, n.z - gz) < n.r) { ent.mem.heard = { x: n.x, z: n.z, t: ent.age }; if (['lurk', 'stalk', 'search', 'mimic'].includes(ent.state) && !dead) { ent.state = 'investigate'; ent.goal = { x: n.x, z: n.z }; ent.t = 12; } } }
+  ent.nT = tt;
+  let sp = 0, tx = null, tz = null, mood = 1, face = null;
+  const toState = (s, t) => { ent.state = s; if (t !== undefined) ent.t = t; };
+  if (dead) { mood = 2; sp = d > 1.15 ? 7 : 0; tx = P.x; tz = P.z; face = { x: P.x, z: P.z }; }
   else {
-    if (!flashOn && !moving && d > 7) ent.stillT += dt; else ent.stillT = 0;
+    ent.stillT = (!flashOn && !moving && !hid && d > 7) ? ent.stillT + dt : 0;
+    if (nearFire(P.x, P.z) && d < 22 && !['flee', 'peek'].includes(ent.state)) toState('flee', 4);
     switch (ent.state) {
-      case 'lurk': {
-        mood = 0; ent.t -= dt; sp = 0;
-        if (!seen) { g.position.x += -uz * ent.dir * 0.9 * dt; g.position.z += ux * ent.dir * 0.9 * dt; }
-        if (lit) { ent.state = 'flee'; ent.t = 2; } else if (ent.t <= 0 || d < 26) { ent.state = 'stalk'; ent.unseenT = 0; }
-        break;
-      }
+      case 'lurk': mood = 0; ent.t -= dt; if (!seen) { g.position.x += -uz * ent.dir * 0.9 * dt; g.position.z += ux * ent.dir * 0.9 * dt; } if (lit) toState('flee', 2); else if (ent.t <= 0 || d < 26) { toState('stalk'); ent.unseenT = 0; } break;
       case 'stalk': {
-        if (ent.stillT > 2.5) { ent.state = 'search'; ent.t = 14; ent.last = { x: P.x, z: P.z }; ent.wp = null; ent.wpT = 0; break; }
-        if (lit) {
-          ent.expo += dt; sp = -4.4; mood = 3; ent.unseenT = 0;
-          if (ent.expo > 3.2) { ent.state = 'rage'; ent.t = 4.5; ent.expo = 0; screech(); fearBoost = 0.8; }
-        } else {
-          ent.expo = Math.max(0, ent.expo - dt * 0.4);
-          sp = seen ? 0.35 : (3.8 + aggr * 1.6) * (sprinting ? 1.2 : 1);
-          if (!seen) {
-            ent.unseenT += dt;
-            if (ent.unseenT > 5.5 && d > 20) {
-              const j = Math.min(12, d - 16); g.position.x += ux * j; g.position.z += uz * j; ent.blink = 0.4; ent.unseenT = 0; fearBoost = 0.6;
-              noiseBurst(300, 2, 'bandpass', 0.25, 0.25, panOf(-ux, -uz)); beep(180, 0.12, 0.08);
-            }
-          } else ent.unseenT = 0;
+        const k = known() || (ent.age < 25 ? { x: P.x, z: P.z } : null);
+        if (sees && d < 9) { toState('chase'); ent.chaseT = 0; ent.lostT = 0; screech(); fearBoost = 0.5; break; }
+        if (sees && sprinting && d < 26) { toState('chase'); ent.chaseT = 0; ent.lostT = 0; break; }
+        if (!k) { toState('search', 14); ent.mem.seen = ent.mem.seen || { x: gx, z: gz, t: ent.age }; break; }
+        if (ent.stillT > 2.5 && !sees) { toState('search', 14); ent.mem.seen = { x: P.x + rnd(-10, 10), z: P.z + rnd(-10, 10), t: ent.age }; ent.goal = null; break; }
+        if (lit) { ent.expo += dt; sp = -4.4; mood = 3; ent.unseenT = 0; const thr = 3.2 + 1.2 * upl('light2') - ent.adapt * 0.5; if (ent.expo > Math.max(1.3, thr)) { ent.adapt++; toState('chase'); ent.chaseT = 0; ent.lostT = 0; ent.expo = 0; screech(); fearBoost = 0.8; } tx = gx - ux * 10; tz = gz - uz * 10; }
+        else {
+          ent.expo = Math.max(0, ent.expo - dt * 0.4); sp = (seen ? 0.35 : (3.8 + aggr * 1.6) * (sprinting ? 1.2 : 1)) * ent.nf; tx = k.x; tz = k.z;
+          if (!seen && !mIn && !pIn) { ent.unseenT += dt; if (ent.unseenT > 5.5 && d > 20) { const j = Math.min(12, d - 16); g.position.x += ux * j; g.position.z += uz * j; ent.blink = 0.4; ent.unseenT = 0; fearBoost = 0.6; noiseBurst(300, 2, 'bandpass', 0.25, 0.25, panOf(-ux, -uz)); beep(180, 0.12, 0.08); } } else if (seen) ent.unseenT = 0;
         }
         break;
       }
+      case 'mimic': {
+        mood = 1; if (sees && d < 9) { toState('chase'); ent.chaseT = 0; ent.lostT = 0; screech(); break; }
+        if (lit) { sp = -4; mood = 3; ent.expo += dt; if (ent.expo > 3) { toState('flee', 3); ent.expo = 0; } tx = gx - ux * 10; tz = gz - uz * 10; break; }
+        sp = (moving || sprinting) ? 3.6 * ent.nf : 0; if (seen && sp) sp *= 0.3; tx = P.x; tz = P.z; ent.whT -= dt * 1.5;
+        if (ent.stillT > 4) { toState('search', 12); ent.mem.seen = { x: P.x + rnd(-8, 8), z: P.z + rnd(-8, 8), t: ent.age }; ent.goal = null; } break;
+      }
+      case 'investigate': { const gl = ent.goal; if (sees) { toState('stalk'); break; } if (lit) { toState('flee', 2); break; } sp = 3.4 * ent.nf; tx = gl.x; tz = gl.z; ent.t -= dt; if (Math.hypot(gx - gl.x, gz - gl.z) < 2.5 || ent.t <= 0) { ent.mem.seen = { x: gl.x, z: gl.z, t: ent.age }; toState('search', 11); } break; }
       case 'search': {
-        mood = 1; ent.t -= dt;
-        if (moving || flashOn || d < 4.5) { ent.state = 'stalk'; ent.unseenT = 0; ent.stillT = 0; break; }
-        ent.wpT -= dt; if (!ent.wp || ent.wpT <= 0) { ent.wp = { x: ent.last.x + rnd(-9, 9), z: ent.last.z + rnd(-9, 9) }; ent.wpT = 3.5; }
-        const wx = ent.wp.x - g.position.x, wz = ent.wp.z - g.position.z, wd = Math.max(0.01, Math.hypot(wx, wz));
-        sp = wd > 1 ? 1.6 : 0; moveDir = { x: wx / wd, z: wz / wd }; tx = ent.wp.x; tz = ent.wp.z;
-        if (ent.t <= 0) { ent.state = 'lurk'; ent.t = rnd(8, 14); }
+        mood = 1; ent.t -= dt; if (sees) { toState('stalk'); ent.unseenT = 0; break; } const kn = known(); if (kn && hears) { toState('stalk'); break; }
+        if (lit) { sp = -4.4; mood = 3; ent.expo += dt; tx = gx - ux * 10; tz = gz - uz * 10; break; }
+        const ls = ent.mem.seen || ent.mem.heard; if (!ls) { toState('lurk', rnd(6, 10)); break; }
+        if (!ent.goal || Math.hypot(gx - ent.goal.x, gz - ent.goal.z) < 1.5 || ent.wpT <= 0) { ent.goal = { x: ls.x + rnd(-8, 8), z: ls.z + rnd(-8, 8) }; if (insideCab(ls.x, ls.z) && Math.random() < 0.7) ent.goal = { x: ls.x, z: ls.z }; ent.wpT = 4; } ent.wpT = (ent.wpT || 0) - dt;
+        sp = 1.7 * ent.nf; tx = ent.goal.x; tz = ent.goal.z; if (mIn && insideCab(ls.x, ls.z)) { toState('house'); ent.houseQ = null; ent.houseT = 0; }
+        if (ent.t <= 0) { if (mIn) toState('leave'); else toState('lurk', rnd(8, 14)); }
         break;
       }
-      case 'rage': { mood = 2; sp = 6.8; ent.t -= dt; if (ent.t <= 0) { ent.state = 'flee'; ent.t = 4; } break; }
-      case 'flee': { mood = 3; sp = -5; ent.t -= dt; if (ent.t <= 0 || d > 52) { ent.state = 'lurk'; ent.t = rnd(6, 12); } break; }
+      case 'chase': {
+        mood = 2; sp = 6.6 * ent.nf; ent.chaseT += dt; const ls = sees ? { x: P.x, z: P.z } : ent.mem.seen; if (sees) ent.lostT = 0; else ent.lostT += dt;
+        if (!ls || ent.lostT > 3.5 || ent.chaseT > 14) { toState('search', 14); break; } tx = ls.x; tz = ls.z; if (mIn) { ent.houseQ = null; } break;
+      }
+      case 'flee': mood = 3; sp = -5; tx = gx - ux * 10; tz = gz - uz * 10; ent.t -= dt; if (ent.t <= 0 || d > 52) toState(ent.then || 'lurk', rnd(6, 12)); if (ent.state === 'lurk') ent.then = 'lurk'; break;
+      case 'peek': {
+        mood = 0; ent.ignoreWalls = true; sp = 0; tx = P.x; tz = P.z; ent.t -= dt; ent.suspicion = 0;
+        if (dot > 0.8 && d < 10) ent.peekLook += dt; else ent.peekLook = Math.max(0, ent.peekLook - dt * 0.5);
+        if (ent.peekLook > 2.2 || (lit && ent.peekLook > 0.4)) { ent.ignoreWalls = false; ent.then = 'intrude'; toState('flee', 3); }
+        else if (ent.t <= 0) { ent.ignoreWalls = false; toState('intrude'); }
+        break;
+      }
+      case 'intrude': {
+        mood = 1; sp = 3.4 * ent.nf; tx = 0; tz = 0.5; if (sees && d < 9) { toState('chase'); ent.chaseT = 0; ent.lostT = 0; screech(); break; }
+        if (mIn) { toState('house'); ent.houseQ = null; ent.houseT = 0; }
+        break;
+      }
+      case 'ambush': {
+        mood = 0; sp = 0; ent.g.userData.eyes.forEach(e => { e.visible = false; }); const cr = ent.crate || crates[0];
+        if (d < 16 || (carry && d < 32)) { ent.g.userData.eyes.forEach(e => { e.visible = true; }); toState(d < 12 ? 'chase' : 'stalk'); ent.chaseT = 0; ent.lostT = 0; if (ent.state === 'chase') screech(); }
+        break;
+      }
+      case 'house': {
+        mood = 1; ent.houseT += dt; ent.mem.seen = ent.mem.seen || { x: P.x, z: P.z, t: ent.age };
+        if (sees) { toState('chase'); ent.chaseT = 0; ent.lostT = 0; screech(); break; }
+        if (lit) { sp = -4.4; mood = 3; ent.expo += dt; tx = gx - ux * 6; tz = gz - uz * 6; break; }
+        if (!ent.houseQ) {
+          const sc = spotsAvail().map(s => ({ s, v: (save.mon.heat[s.id] || 0) * 2 + (ent.knowSpot === s.id ? 100 : 0) + Math.random() * 1.5 })).sort((a, b) => b.v - a.v);
+          ent.houseQ = sc.map(o => ({ s: o.s })); ent.houseQ.splice(1, 0, { x: rnd(-2, 2), z: rnd(-1, 2) }); ent.checkT = 0;
+        }
+        const task = ent.houseQ[0]; if (!task || ent.houseT > 55) { toState('leave'); break; }
+        if (task.s) {
+          tx = task.s.check.x; tz = task.s.check.z; sp = 2.6 * ent.nf; const nd = Math.hypot(gx - tx, gz - tz);
+          if (nd < 0.8) {
+            sp = 0; mood = 0; ent.checkT += dt; const hh = hid && hid.spot.id === task.s.id;
+            if (hh) { const pf = (ent.knowSpot === task.s.id || hid.gasp > 0) ? 9 : (hid.held ? 0.03 : 0.45), mul = task.s.id === 'bunker' ? 0.15 : 1; if (Math.random() < pf * mul * dt) { die(); break; } }
+            if (ent.checkT > 3) { ent.houseQ.shift(); ent.checkT = 0; if (ent.knowSpot === task.s.id) ent.knowSpot = null; }
+          }
+        } else { tx = task.x; tz = task.z; sp = 2.4 * ent.nf; if (Math.hypot(gx - tx, gz - tz) < 0.9) ent.houseQ.shift(); }
+        if (hid && !hid.held && d < 5) { ent.suspicion += dt * 0.5; if (ent.suspicion > 1.6) { ent.knowSpot = hid.spot.id; ent.houseQ = null; ent.suspicion = 0; ent.houseQ = [{ s: hid.spot }]; } } else ent.suspicion = Math.max(0, ent.suspicion - dt * 0.3);
+        break;
+      }
+      case 'leave': { mood = 1; sp = 3; tx = DOOR_OUT.x; tz = DOOR_OUT.z + 3; if (!mIn && Math.hypot(gx - DOOR_OUT.x, gz - DOOR_OUT.z) < 3) { ent.mem.seen = null; ent.mem.heard = null; toState('lurk', rnd(8, 14)); } break; }
     }
   }
-  const mdx = moveDir ? moveDir.x : ux, mdz = moveDir ? moveDir.z : uz;
-  g.position.x += mdx * sp * dt; g.position.z += mdz * sp * dt; g.position.y = hgt(g.position.x, g.position.z);
-  g.lookAt(tx, g.position.y, tz);
+  // ---- movement executor ----
+  let blocked = false;
+  if (ent.vault) {
+    const v = ent.vault; v.t += dt / 0.8; const k = Math.min(1, v.t); g.position.x = v.x0 + (v.x1 - v.x0) * k; g.position.z = v.z0 + (v.z1 - v.z0) * k; if (k >= 1) ent.vault = null; sp = 0; mood = 1;
+  } else if (tx !== null && sp !== 0) {
+    let wp = (sp > 0) ? route(tx, tz, gx, gz, mIn) : { x: tx, z: tz };
+    if (wp.act === 'door' && !['open', 'broken'].includes(door.state) && Math.abs(gx) < 1.8 && (gz < 6.2 && gz > 1.6)) {
+      blocked = true; sp = 0; mood = 0; ent.openT += dt;
+      if (door.state === 'closed') { if (ent.openT > 0.9) { setDoorState('open'); ent.openT = 0; noiseEvent(0, 3.7, 8); noiseBurst(220, 1, 'lowpass', 0.25, 0.35, panOf(-ux, -uz)); } }
+      else { ent.brk += dt; if (ent.brk >= 1.0) { ent.brk = 0; door.hp--; door.shake = 1; noiseEvent(0, 3.7, 22); noiseBurst(120, 1, 'lowpass', 0.3, 0.7, 0); if (upl('alarm') && alarmCd <= 0) triggerAlarm(); if (door.hp <= 0) { setDoorState('broken'); door.ang = 1.2; noiseBurst(300, 1, 'bandpass', 0.8, 0.6, 0); noiseEvent(0, 3.7, 28); save.mon.heat.door = (save.mon.heat.door || 0) + 1; } } }
+    } else if (wp.act === 'window' && !wp.win.broken) {
+      blocked = true; sp = 0; mood = 0; ent.brk += dt; if (ent.brk >= 1.0) { ent.brk = 0; ent.brkHits++; noiseEvent(wp.win.out.x, wp.win.out.z, 18); noiseBurst(1400, 1, 'bandpass', 0.2, 0.5, 0); if (upl('alarm') && alarmCd <= 0) triggerAlarm(); if (ent.brkHits >= 3) { GFX.breakWindow(wp.win); noiseBurst(3000, 1, 'highpass', 0.6, 0.6, 0); ent.brkHits = 0; } }
+    } else if (wp.act === 'window' && wp.win.broken && Math.hypot(gx - wp.win.out.x, gz - wp.win.out.z) < 1.4) {
+      ent.vault = { t: 0, x0: gx, z0: gz, x1: wp.win.inn.x, z1: wp.win.inn.z }; sp = 0;
+    }
+    if (!blocked && !ent.vault) {
+      let mx = wp.x - gx, mz = wp.z - gz; const ml = Math.max(0.01, Math.hypot(mx, mz)); mx /= ml; mz /= ml;
+      const stp = Math.min(Math.abs(sp) * dt, ml); const dirv = sp > 0 ? 1 : -1;
+      if (sp > 0) { g.position.x += mx * stp; g.position.z += mz * stp; ent.fx += (mx - ent.fx) * Math.min(1, dt * 8); ent.fz += (mz - ent.fz) * Math.min(1, dt * 8); }
+      else { g.position.x += ux * sp * dt; g.position.z += uz * sp * dt; ent.fx = ux; ent.fz = uz; }
+      if (!face) face = (sees || hears || seen) ? { x: P.x, z: P.z } : { x: gx + ent.fx * 5, z: gz + ent.fz * 5 };
+    }
+  }
+  if (!ent.vault) collideAt(g.position, 0.55, false);
+  if (!face) face = (ent.state === 'peek' || sees || ent.state === 'lurk' || ent.state === 'mimic' || ent.state === 'ambush') ? { x: P.x, z: P.z } : { x: gx + ent.fx * 5, z: gz + ent.fz * 5 };
+  if (ent.state === 'lurk' || ent.state === 'mimic' || ent.state === 'peek') { const l = Math.hypot(P.x - g.position.x, P.z - g.position.z) || 1; ent.fx = (P.x - g.position.x) / l; ent.fz = (P.z - g.position.z) / l; }
+  g.position.y = hgt(g.position.x, g.position.z); if (mIn || insideCab(g.position.x, g.position.z)) g.position.y = 0.06;
+  g.lookAt(face.x, g.position.y, face.z);
+  ent.cr += ((insideCab(g.position.x, g.position.z) ? 1 : 0) - ent.cr) * Math.min(1, dt * 3); g.scale.setScalar(0.88 - 0.16 * ent.cr);
+  if (ent.state !== 'ambush') ent.g.userData.eyes.forEach(e => { e.visible = true; });
   const mv2 = Math.abs(sp) > 0.3; if (mv2) ent.phase += dt * Math.abs(sp) * 1.7;
-  GFX.entityAnim(g, ent.phase, tt, mood, seen, mv2);
+  GFX.entityAnim(g, ent.phase, tt, mood, seen, mv2, ent.cr);
   if (ent.blink > 0) { ent.blink -= dt; g.visible = (Math.floor(ent.blink * 30) % 2) === 0; } else g.visible = true;
   // sounds
   const pan = panOf(-ux, -uz);
-  if (mv2 && d < 55) { ent.stepT -= dt; if (ent.stepT <= 0) { ent.stepT = clamp(1.3 / Math.abs(sp), 0.22, 0.9); noiseBurst(150, 1, 'lowpass', 0.2, 0.5 * (1 - d / 55), pan); } }
-  ent.whT -= dt; if (ent.whT <= 0 && d < 45) { ent.whT = rnd(4, 9); noiseBurst(rnd(900, 1700), 5, 'bandpass', rnd(0.6, 1.2), 0.22 * (1 - d / 45), pan); }
-  fear = clamp(1 - d / 45, 0, 1) * (seen ? 1 : 0.8) + (ent.state === 'rage' ? 0.35 : 0);
-  GFX.flicker = d < 28 ? clamp(1 - d / 28, 0, 1) : 0;
+  if (mv2 && d < 55) { ent.stepT -= dt; if (ent.stepT <= 0) { ent.stepT = clamp(1.3 / Math.abs(sp), 0.22, 0.9); noiseBurst(mIn ? 600 : 150, 1, 'lowpass', 0.2, 0.5 * (1 - d / 55), pan); } }
+  ent.whT -= dt; if (ent.whT <= 0 && d < 45) { ent.whT = ent.state === 'mimic' ? rnd(2, 4) : rnd(4, 9); noiseBurst(rnd(900, 1700), 5, 'bandpass', rnd(0.6, 1.2), 0.22 * (1 - d / 45), pan); }
+  const chase = ent.state === 'chase';
+  fear = clamp(1 - d / 45, 0, 1) * (seen ? 1 : 0.8) + (chase ? 0.35 : 0); GFX.flicker = d < 28 ? clamp(1 - d / 28, 0, 1) : 0;
+  if (upl('alarm') && alarmCd <= 0 && Math.hypot(g.position.x, g.position.z) < 12 + 8 * upl('alarm') && !dead) triggerAlarm();
   if (!dead) {
     if (ent.life <= 0) removeEntity();
     else if (E.light > 0.35) { removeEntity(); save.credits += 30; persist(); toast('☀ Рассвет. Ты пережил ночь: +◈30', 4000); }
-    else if (inSafe()) removeEntity();
-    else if (d < 1.3) die();
+    else if (d < 1.3 && !hid && (mIn === pIn || d < 0.9)) die();
   }
+}
+function triggerAlarm() { alarmCd = 25; alarmFlash = 1; let k = 0; const iv = setInterval(() => { beep(k % 2 ? 900 : 1400, 0.18, 0.18); if (++k > 5) clearInterval(iv); }, 220); }
+function playerNoiseR(moving, sprinting) {
+  let r; if (hid) { r = hid.held ? 0.8 : 2.4; if (hid.gasp > 0) r = 12; } else if (sprinting) r = 26; else if (moving) r = 11; else r = 2.5;
+  return r * (1 - 0.2 * upl('shoes')) * (1 - 0.3 * weather.rain);
 }
 
 // ---------- use ----------
 const nearTerm = () => Math.hypot(P.x - 0, P.z + 2.1) < 2.3;
+const nearShed = () => Math.hypot(P.x - SHED.x, P.z - SHED.z) < 2.2;
+const nearDoor = () => Math.hypot(P.x, P.z - 3.75) < 1.9;
 function nearCrate() { let best = null, bd = 2.6; for (const c of crates) { const d = Math.hypot(P.x - c.x, P.z - c.z); if (d < bd) { bd = d; best = c; } } return best; }
+function contextHint() {
+  if (termOpen || dead) return null; if (hid) return 'ДЕЙСТВИЕ: выйти из укрытия';
+  if (nearTerm()) return power ? 'ДЕЙСТВИЕ: открыть терминал' : 'Нет питания — генератор у сарая';
+  if (!power && nearShed()) return 'ДЕЙСТВИЕ: запустить генератор';
+  if (nearDoor()) { const s = door.state; return s === 'open' ? 'ДЕЙСТВИЕ: закрыть дверь' : s === 'closed' ? (upl('lock') ? 'ДЕЙСТВИЕ: запереть дверь' : 'ДЕЙСТВИЕ: открыть дверь') : s === 'locked' ? 'ДЕЙСТВИЕ: отпереть дверь' : 'ДЕЙСТВИЕ: починить дверь (◈20)'; }
+  const sp = nearSpot(); if (sp) return 'ДЕЙСТВИЕ: спрятаться (' + sp.name + ')';
+  if (!carry && nearCrate()) return 'ДЕЙСТВИЕ: взять посылку'; return null;
+}
 function useAction() {
   if (!started || dead || termOpen) return;
-  if (nearTerm()) { openTerm(); return; }
+  if (hid) { exitHide(); return; }
+  if (nearTerm()) { if (power) openTerm(); else toast('Нет питания. Генератор у сарая.'); return; }
+  if (!power && nearShed()) { restorePower(); return; }
+  if (nearDoor()) { toggleDoor(); return; }
+  const sp = nearSpot(); if (sp) { enterHide(sp); return; }
   const c = !carry && nearCrate();
   if (c) { scene.remove(c.g); crates.splice(crates.indexOf(c), 1); carry = { val: c.val }; beep(500, 0.1, 0.1); toast('Посылка у тебя. Неси к домику!'); }
 }
 
 // ---------- collisions ----------
 const R = 0.4;
-function collide() {
+function collideAt(p, r, trees) {
   for (const b of GFX.boxes) {
-    const cx = clamp(P.x, b.x0, b.x1), cz = clamp(P.z, b.z0, b.z1), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz;
-    if (d2 < R * R) { if (d2 > 1e-6) { const d = Math.sqrt(d2); P.x = cx + dx / d * R; P.z = cz + dz / d * R; } else P.x = b.x0 - R; }
+    if (b.off) continue;
+    const cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 < r * r) { if (d2 > 1e-6) { const d = Math.sqrt(d2); p.x = cx + dx / d * r; p.z = cz + dz / d * r; } else p.x = b.x0 - r; }
   }
-  for (const t of GFX.circles) {
-    if (t.m && t.i >= t.m.count) continue;
-    const dx = P.x - t.x, dz = P.z - t.z, rr = R + t.r;
-    if (Math.abs(dx) < rr && Math.abs(dz) < rr) { const d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); P.x = t.x + dx / d * rr; P.z = t.z + dz / d * rr; } }
+  if (trees) for (const t of GFX.circles) {
+    const dx = p.x - t.x, dz = p.z - t.z, rr = r + t.r;
+    if (Math.abs(dx) < rr && Math.abs(dz) < rr) { const d2 = dx * dx + dz * dz; if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); p.x = t.x + dx / d * rr; p.z = t.z + dz / d * rr; } }
   }
 }
+function collide() { collideAt(P, R, true); }
 
 // ---------- update ----------
 const fwd = new THREE.Vector3();
-let hudT = 0, tt = 0;
+let hudT = 0, tt = 0, sensT = 0;
 function update(dt) {
   tt += dt; gh = (gh + dt / 90) % 24;
   E = GFX.updateEnv(gh, camera.position); const night = E.night;
+  GFX.stream(P.x, P.z, 5);
 
   // movement
   let ix = mv.x, iy = mv.y;
   if (keys['KeyW']) iy += 1; if (keys['KeyS']) iy -= 1; if (keys['KeyD']) ix += 1; if (keys['KeyA']) ix -= 1;
   const run = running || keys['ShiftLeft'];
-  if (termOpen || dead || !started) { ix = 0; iy = 0; }
+  if (termOpen || dead || !started || hid) { ix = 0; iy = 0; }
   const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; }
   const moving = il > 0.1, surf = GFX.surface(P.x, P.z);
   let sp = 3.2; let sprinting = false;
@@ -566,6 +781,7 @@ function update(dt) {
     const tp = Math.atan2(ent.g.position.y + 3.0 - (P.y + 1.7), dist); pitch += (clamp(tp, -1.2, 1.2) - pitch) * Math.min(1, dt * 9);
   }
   const shake = fear * 0.006;
+  if (hid) camera.position.set(hid.spot.cam.x, hid.spot.cam.y + Math.sin(tt * 1.3) * 0.004, hid.spot.cam.z); else
   camera.position.set(P.x, P.y + 1.7 + Math.sin(bob) * (sprinting ? 0.06 : 0.04) * (moving ? 1 : 0) + Math.sin(tt * 1.1) * 0.004, P.z);
   camera.rotation.set(pitch + (Math.random() - 0.5) * shake + Math.cos(bob * 0.5) * 0.004 * (moving ? 1 : 0), yaw + (Math.random() - 0.5) * shake, Math.sin(bob * 0.5) * 0.006 * (moving ? 1 : 0));
 
@@ -589,10 +805,20 @@ function update(dt) {
   // delivery
   if (carry && Math.hypot(P.x, P.z) < SAFE_R) { save.credits += carry.val; persist(); toast('📦 Посылка доставлена: +◈' + carry.val, 3500); beep(900, 0.2, 0.12); carry = null; }
 
+  // door / power / hide / weather / alarm
+  updateHide(dt);
+  const dTarget = (door.state === 'open' || door.state === 'broken') ? 1 : 0; door.ang += (dTarget - door.ang) * Math.min(1, dt * 5); door.shake = Math.max(0, door.shake - dt * 2.5);
+  GFX.door.set(clamp(door.ang + (door.shake > 0 ? Math.sin(tt * 70) * 0.04 * door.shake : 0), 0, 1.3));
+  if (!power) { blackoutT -= dt; if (blackoutT <= 0) restorePower(); }
+  alarmCd -= dt; alarmFlash = Math.max(0, alarmFlash - dt * 0.9); $('alarmFlash').style.opacity = alarmFlash * (0.45 + 0.35 * Math.sin(tt * 14));
+  weather.next -= dt; if (weather.next <= 0) { weather.target = Math.random() < 0.5 ? 0 : rnd(0.35, 1); weather.next = rnd(150, 320); }
+  weather.rain += (weather.target - weather.rain) * Math.min(1, dt * 0.12);
+  if (Math.abs(weather.rain - weather.applied) > 0.01) { GFX.setRain(weather.rain); weather.applied = weather.rain; if (rainGain) rainGain.gain.value = weather.rain * 0.16 * (insideCab(P.x, P.z) ? 0.45 : 1); }
+  if (weather.rain > 0.6) { weather.flashT -= dt; if (weather.flashT <= 0) { GFX.lightning(); weather.flashT = rnd(8, 25); setTimeout(() => noiseBurst(90, 1, 'lowpass', 2.5, 0.7, 0), rnd(700, 2500)); } }
   // entity
   if (!ent && !dead && night) {
     entTimer -= dt;
-    if ((entTimer <= 0 || pendingEnt) && !inSafe()) { spawnEntity(); entTimer = rnd(60, 110); pendingEnt = false; }
+    if ((entTimer <= 0 || pendingEnt) && !nearFire(P.x, P.z)) { spawnEntity(); entTimer = rnd(60, 110) - Math.min(25, save.mon.nights * 2); pendingEnt = false; }
   }
   if (ent) updateEntity(dt, moving, sprinting); else { fear = Math.max(0, fear - dt); GFX.flicker = 0; }
   fearBoost = Math.max(0, fearBoost - dt * 0.8); fear = clamp(fear + fearBoost, 0, 1);
@@ -616,11 +842,12 @@ function update(dt) {
     if (carry) { tx = 0; tz = 0; nd = Math.hypot(P.x, P.z); } else for (const c of crates) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < nd) { nd = d; tx = c.x; tz = c.z; } }
     if (tx !== null) { const hd = Math.atan2(tx - P.x, -(tz - P.z)); $('arrow').style.transform = 'rotate(' + ((hd + yaw) * 180 / Math.PI) + 'deg)'; $('dist').textContent = Math.round(nd) + ' м' + (carry ? ' (дом)' : ''); $('compass').style.visibility = 'visible'; }
     else $('compass').style.visibility = 'hidden';
-    const h = $('hint');
-    if (termOpen || dead) h.classList.add('hide');
-    else if (nearTerm()) { h.textContent = 'ДЕЙСТВИЕ: открыть терминал'; h.classList.remove('hide'); }
-    else if (!carry && nearCrate()) { h.textContent = 'ДЕЙСТВИЕ: взять посылку'; h.classList.remove('hide'); }
-    else h.classList.add('hide');
+    const h = $('hint'), ht = contextHint(); if (ht) { h.textContent = ht; h.classList.remove('hide'); } else h.classList.add('hide');
+    const rd = $('radar'), ml = upl('motion');
+    if (ml && ent && !dead) {
+      const range = 25 + 15 * ml, ex = ent.g.position.x - P.x, ez = ent.g.position.z - P.z, ed = Math.hypot(ex, ez);
+      if (ed < range) { const a = Math.atan2(ex, -ez) + yaw, r = Math.min(1, ed / range) * 30; rd.classList.remove('hide'); $('radarDot').style.left = (35 + Math.sin(a) * r - 3) + 'px'; $('radarDot').style.top = (35 - Math.cos(a) * r - 3) + 'px'; if (hudT < 1) { } sensT -= 0.1; if (sensT <= 0) { sensT = clamp(ed / range * 1.6, 0.25, 1.6); beep(1900, 0.04, 0.05); } } else rd.classList.add('hide');
+    } else rd.classList.add('hide');
   }
 }
 
@@ -640,7 +867,8 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
-window.__sv = { P, setView: (x, z, y, p) => { P.set(x, GFX.ground(x, z), z); yaw = y || 0; pitch = p || 0; }, start: () => $('startBtn').onclick(), setHour: h => { gh = h; }, GFX, scene, camera, spawnCrate, spawnEntity: () => { if (!ent) spawnEntity(); }, ent: () => ent, tm: { showView, openTerm, addTest: () => { for (let k = 0; k < 6; k++) { addSig(); } const kinds = ['data', 'coords', 'voice', 'anom']; const stages = ['raw', 'raw', 'fil', 'fil', 'deco', 'done', 'done']; stages.forEach((st, i) => { items().push({ id: ++save.pipe.n, kind: kinds[i % 4], mod: MODS[i % 3], tier: 1 + (i % 3), noise: 0.5, tgt: { a: 40, b: 60, c: 30 }, ent: kinds[i % 4] === 'anom' ? 0.88 : 0.3, lore: i, q: 0.7, stage: st, prog: 0.4, dt: 20, dec: 'FM', bad: false }); }); renderAll(); }, save: () => save } };
+window.__sv = { P, setView: (x, z, y, p) => { P.set(x, GFX.ground(x, z), z); yaw = y || 0; pitch = p || 0; }, start: () => $('startBtn').onclick(), setHour: h => { gh = h; }, GFX, scene, camera, spawnCrate, spawnEntity: (s) => { if (!ent) spawnEntity(s); }, sim: (n, d) => { for (let i = 0; i < n; i++) update(d); }, door, hidSpot: (id) => { const s = GFX.hideSpots.find(x => x.id === id); enterHide(s); }, exitHide, setUp: (k, v) => { save.up[k] = v; applyUpgrades(); }, state: () => ent ? { s: ent.state, scn: ent.scn, x: ent.g.position.x, z: ent.g.position.z, age: ent.age } : null, power: () => power, dead: () => dead, setDoor: setDoorState, hid: () => !!hid, toggleDoor, breath: v => { breathHeld = v; }, reset: () => { removeEntity(); if (hid) exitHide(true); dead = false; $('dead').classList.add('hide'); if (!power) restorePower(); setDoorState('open'); noises.length = 0; GFX.fixWindows(); applyUpgrades(); P.set(0, 0.06, 5.5); flashOn = false; carry = null; crates.length = 0; }, weather, onlyOnce: 1, ent: () => ent, tm: { showView, openTerm, addTest: () => { for (let k = 0; k < 6; k++) { addSig(); } const kinds = ['data', 'coords', 'voice', 'anom']; const stages = ['raw', 'raw', 'fil', 'fil', 'deco', 'done', 'done']; stages.forEach((st, i) => { items().push({ id: ++save.pipe.n, kind: kinds[i % 4], mod: MODS[i % 3], tier: 1 + (i % 3), noise: 0.5, tgt: { a: 40, b: 60, c: 30 }, ent: kinds[i % 4] === 'anom' ? 0.88 : 0.3, lore: i, q: 0.7, stage: st, prog: 0.4, dt: 20, dec: 'FM', bad: false }); }); renderAll(); }, save: () => save } };
+applyUpgrades(); setDoorState('open');
 resize();
 requestAnimationFrame(loop);
 })();

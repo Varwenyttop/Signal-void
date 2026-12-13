@@ -64,6 +64,22 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
 #actHelp{font-size:10px;opacity:.75;line-height:1.35;margin-top:4px}
 #loreTxt{font-size:12px;margin-top:6px;color:#fd8;white-space:pre-wrap}
 .coreRow{font-size:12px;border:1px dashed #385;padding:4px 6px;margin-bottom:4px}
+
+.tree{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+@media (max-width:560px){.tree{grid-template-columns:1fr}}
+.tcard{border:1px solid #385;padding:4px 6px;margin-bottom:4px;font-size:11px;line-height:1.3}
+.tcard span{opacity:.8}.tcard.lock{opacity:.55}.tcard .pbtn{width:100%;margin:3px 0 0;font-size:11px;padding:4px 6px}
+#radar{position:absolute;right:16px;top:62px;width:70px;height:70px;border:1px solid #6f6;border-radius:50%;background:rgba(0,30,0,.5)}
+#radar:before{content:"";position:absolute;left:34px;top:34px;width:3px;height:3px;background:#6f6}
+#radarDot{position:absolute;width:7px;height:7px;border-radius:50%;background:#f55;box-shadow:0 0 6px #f55}
+#alarmFlash{position:fixed;inset:0;z-index:6;pointer-events:none;background:radial-gradient(circle,transparent 40%,rgba(255,0,0,.55));opacity:0}
+#hideOv{position:fixed;inset:0;z-index:2;pointer-events:none}
+#hideOv.sp_wardrobe{background:linear-gradient(90deg,#020100 0 24%,transparent 24% 36%,#020100 36% 45%,transparent 45% 55%,#020100 55% 64%,transparent 64% 76%,#020100 76%)}
+#hideOv.sp_bed{background:linear-gradient(#020100 0 55%,transparent 55% 82%,#020100 82%)}
+#hideOv.sp_bunker{background:radial-gradient(ellipse 18% 25% at 50% 30%,transparent 98%,#010100 100%),#010100}
+#breathWrap{position:fixed;left:50%;bottom:14%;transform:translateX(-50%);width:160px;height:9px;border:1px solid #8f8;z-index:7;background:rgba(0,0,0,.6)}
+#breathBar{height:100%;width:100%;background:#8f8}
+#bBreath{left:24px;bottom:30px;width:90px;height:90px;z-index:8;font-size:13px}
 </style>
 </head>
 <body>
@@ -83,9 +99,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
   <div id="compass"><div id="arrow">▲</div><div id="dist"></div></div>
   <div id="toast" class="hide"></div>
   <div id="hint" class="hide"></div>
+  <div id="radar" class="hide"><div id="radarDot"></div></div>
   <div id="cross"></div>
 </div>
 
+<div class="btn hide" id="bBreath">ДЫХАНИЕ</div>
 <div class="btn" id="bUse">ДЕЙСТВИЕ</div>
 <div class="btn" id="bLight">ФОНАРЬ</div>
 <div class="btn" id="bRun">БЕГ</div>
@@ -169,6 +187,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
   </div>
 </div>
 
+<div id="alarmFlash"></div>
+<div id="hideOv" class="hide"></div>
+<div id="breathWrap" class="hide"><div id="breathBar"></div></div>
 <div id="dead" class="hide">ОНО ДОБРАЛОСЬ ДО ТЕБЯ…</div>
 
 <div id="start">
@@ -177,7 +198,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monos
   <p>1. Зайди в домик и подойди к терминалу — нажми ДЕЙСТВИЕ.<br>
      2. Сигнал проходит 4 ступени: СКАНЕР (поймать) → ФИЛЬТР (очистить) → ДЕКОДЕР (выбрать верную модуляцию) → АНАЛИЗ (решить, что с ним делать). Обработка идёт в фоне.<br>
      3. Некоторые сигналы приводят к посылкам — иди по лучу света, подбери и принеси к домику. Но есть и опасные сигналы.<br>
-     4. Тварь двигается, только когда ты на неё не смотришь. Свети фонарём — она отступает. В зоне домика ты в безопасности.</p>
+     4. Тварь умная: слышит шаги, видит свет, запоминает твои укрытия и умеет входить в дом. Закрывай и запирай дверь, прячься в шкаф или под кровать (ДЕЙСТВИЕ у укрытия, удерживай ДЫХАНИЕ, когда она рядом). Свет её отпугивает, но недолго, а у костра она не подходит. В зоне домика ты в безопасности.</p>
   <p style="opacity:.7">Левая половина экрана — движение, правая — обзор. Телефон держи горизонтально.</p>
   <button id="startBtn">НАЧАТЬ</button>
 </div>
