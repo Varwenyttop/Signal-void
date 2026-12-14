@@ -949,7 +949,7 @@ void main(){
     put(new THREE.TorusGeometry(0.3, 0.13, 8, 18), blk, 0.34, 1.6, 0.2, 0, Math.PI / 2);
     B(0.3, 0.45, 0.18, 1.9, 1.14, 0.62, red); B(0.6, 0.35, 0.6, 1.0, 1.06, -0.4, std({ map: TX.plank })); C(0.2, 0.6, 1.5, 1.18, 0.1, std({ color: 0x3d4a2a }), 0, Math.PI / 2);
     C(0.008, 1.3, 0.3, 2.1, -0.75, blk); C(0.06, 0.4, 0.9, 0.55, -0.5, blk, 0, Math.PI / 2);
-    scene.add(g);
+    GFX.truck = g; scene.add(g);
     for (const o of [-1.7, 0, 1.7]) colCirc(13 + Math.cos(0.7) * o * 1.0 * -1 + 0, 9.5 + Math.sin(0.7) * o * -1 * -1 * 0 + Math.sin(0.7) * o, 1.3);
   }
   // campfire
