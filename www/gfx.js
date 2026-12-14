@@ -918,19 +918,37 @@ void main(){
       for (const s of [-0.8, 0.8]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 5), steel); l.position.set(s, 0.45, -0.1); g.add(l); } scene.add(g); }
     colBox(8.0, -9.4, 15.6, -7.6);
   }
-  // truck
+  // truck: пикап-экспедиция
   {
     const g = new THREE.Group(); g.position.set(13, 0, 9.5); g.rotation.y = -0.7;
-    const body = std({ map: TX.rust, color: 0xbcdcf5, roughness: 0.6, metalness: 0.3 }), blk = std({ color: 0x151515, roughness: 0.8 });
-    const add = (w, h, d, x, y, z, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || body); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
-    add(4.4, 0.3, 1.8, 0, 0.7, 0, blk); add(1.5, 0.75, 1.85, -0.9, 1.15, 0); add(1.35, 0.6, 1.75, 0.5, 1.0, 0); // hood
-    const cab = add(1.5, 0.75, 1.8, -0.7, 1.7, 0); cab.scale.set(1, 1, 0.95);
-    add(0.05, 0.5, 1.5, -0.06, 1.75, 0, std({ color: 0x1a2630, roughness: 0.1, metalness: 0.8 })); add(0.05, 0.5, 1.5, -1.38, 1.75, 0, std({ color: 0x1a2630, roughness: 0.1, metalness: 0.8 }));
-    add(2.0, 0.08, 1.7, -1.9 * -1, 0.9, 0, blk); add(2.0, 0.55, 0.08, 1.4, 1.15, 0.86); add(2.0, 0.55, 0.08, 1.4, 1.15, -0.86); add(0.08, 0.55, 1.7, 2.4, 1.15, 0);
-    add(0.3, 0.25, 2.0, -2.35, 0.65, 0, steel); add(0.3, 0.25, 2.0, 2.3, 0.65, 0, steel);
-    const wg = new THREE.CylinderGeometry(0.44, 0.44, 0.3, 16), hm = std({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.3 });
-    [[-1.3, 0.9], [-1.3, -0.9], [1.4, 0.9], [1.4, -0.9]].forEach(p => { const w = new THREE.Mesh(wg, blk); w.rotation.x = Math.PI / 2; w.position.set(p[0], 0.44, p[1]); w.castShadow = true; g.add(w); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 10), hm); h.rotation.x = Math.PI / 2; h.position.set(p[0], 0.44, p[1]); g.add(h); });
-    [-0.65, 0.65].forEach(s => { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0xcfcfb0 })); h.rotation.z = Math.PI / 2; h.position.set(-2.22, 0.95, s); g.add(h); });
+    const body = std({ map: TX.rust, color: 0x8fae98, roughness: 0.5, metalness: 0.35 }), blk = std({ color: 0x141414, roughness: 0.85 }), chr = std({ color: 0x9aa0a6, metalness: 0.85, roughness: 0.3 }), gls = std({ color: 0x15232c, roughness: 0.05, metalness: 0.9 }), red = std({ color: 0x8a1810, roughness: 0.4 });
+    const put = (geo, m, x, y, z, rx, ry, rz) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx || 0, ry || 0, rz || 0); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
+    const B = (w, h, d, x, y, z, m, rz) => put(new THREE.BoxGeometry(w, h, d), m || body, x, y, z, 0, 0, rz), C = (r, h, x, y, z, m, rx, rz, n) => put(new THREE.CylinderGeometry(r, r, h, n || 14), m || chr, x, y, z, rx, 0, rz);
+    const side = (pts, depth, m) => { const sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); const e = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }); e.translate(0, 0, -depth / 2); return put(e, m || body, 0, 0, 0); };
+    side([[-2.2, 0.65], [-2.2, 1.12], [-1.95, 1.3], [-1.05, 1.4], [0.2, 1.4], [0.2, 0.65]], 1.7);   // капот и низ кабины
+    side([[-1.05, 1.4], [-0.72, 2.08], [0.12, 2.1], [0.2, 1.4]], 1.62);                              // крыша
+    side([[-0.96, 1.48], [-0.7, 1.98], [-0.35, 1.98], [-0.35, 1.48]], 1.74, gls); side([[-0.27, 1.48], [-0.27, 1.98], [0.08, 1.98], [0.12, 1.48]], 1.74, gls);
+    B(0.05, 0.72, 1.5, -0.91, 1.75, 0, gls, -0.45);
+    B(4.3, 0.22, 1.5, 0.05, 0.62, 0, blk);
+    B(2.0, 0.08, 1.7, 1.28, 0.85, 0); for (const z of [-0.88, 0.88]) { B(2.05, 0.55, 0.09, 1.3, 1.12, z); B(2.1, 0.07, 0.13, 1.3, 1.43, z, blk); for (let x = 0.55; x < 2.2; x += 0.45) B(0.06, 0.42, 0.02, x, 1.12, z * 1.06, blk); }
+    B(0.09, 0.55, 1.7, 2.32, 1.12, 0); B(0.04, 0.07, 0.5, 2.38, 1.25, 0, chr);
+    for (const z of [-0.72, 0.72]) { C(0.15, 0.07, -2.26, 1.02, z, chr, 0, Math.PI / 2); C(0.11, 0.09, -2.27, 1.02, z, new THREE.MeshBasicMaterial({ color: 0xe8e4b8 }), 0, Math.PI / 2); B(0.05, 0.1, 0.16, -2.27, 0.82, z, std({ color: 0xc87a10 })); B(0.05, 0.3, 0.12, 2.38, 1.1, z * 1.15, red); }
+    for (let k = 0; k < 6; k++) B(0.04, 0.035, 0.95, -2.27, 0.84 + k * 0.07, 0, chr);
+    for (const x of [-2.36, 2.42]) { B(0.18, 0.2, 1.95, x, 0.66, 0, blk); for (const z of [-0.6, 0.6]) B(0.1, 0.12, 0.14, x, 0.68, z, chr); }
+    B(0.02, 0.13, 0.46, -2.46, 0.66, 0, std({ color: 0xdddddd }));
+    for (const z of [-0.9, 0.9]) { B(0.02, 0.62, 0.02, -0.98, 1.05, z, blk); B(0.02, 0.62, 0.02, 0.1, 1.05, z, blk); B(0.18, 0.04, 0.04, -0.15, 1.28, z, chr); B(0.05, 0.05, 0.22, -0.98, 1.5, z * 1.08, blk); B(0.09, 0.26, 0.17, -0.98, 1.56, z * 1.22, blk); B(1.2, 0.07, 0.26, -0.3, 0.52, z, blk); }
+    for (const x of [-1.45, 1.45]) for (const z of [-0.9, 0.9]) {
+      put(new THREE.TorusGeometry(0.33, 0.14, 10, 22), blk, x, 0.47, z); C(0.22, 0.2, x, 0.47, z, chr, Math.PI / 2); C(0.07, 0.3, x, 0.47, z, blk, Math.PI / 2);
+      for (let k = 0; k < 5; k++) { const a = k * 1.257; C(0.03, 0.23, x + Math.cos(a) * 0.14, 0.47 + Math.sin(a) * 0.14, z, blk, Math.PI / 2, 0, 6); }
+      for (let k = 0; k < 16; k++) { const a = k * 0.3927; B(0.07, 0.04, 0.3, x + Math.cos(a) * 0.47, 0.47 + Math.sin(a) * 0.47, z, blk, a + Math.PI / 2); }
+      put(new THREE.TorusGeometry(0.56, 0.06, 5, 14, Math.PI), blk, x, 0.49, z);
+    }
+    for (const z of [-0.65, 0.65]) B(1.0, 0.05, 0.05, -0.3, 2.22, z, blk);
+    for (let x = -0.75; x < 0.2; x += 0.3) B(0.05, 0.05, 1.3, x, 2.22, 0, blk);
+    for (const z of [-0.45, -0.15, 0.15, 0.45]) { C(0.09, 0.09, -0.75, 2.33, z, blk, 0, Math.PI / 2); C(0.07, 0.11, -0.76, 2.33, z, gls, 0, Math.PI / 2); }
+    put(new THREE.TorusGeometry(0.3, 0.13, 8, 18), blk, 0.34, 1.6, 0.2, 0, Math.PI / 2);
+    B(0.3, 0.45, 0.18, 1.9, 1.14, 0.62, red); B(0.6, 0.35, 0.6, 1.0, 1.06, -0.4, std({ map: TX.plank })); C(0.2, 0.6, 1.5, 1.18, 0.1, std({ color: 0x3d4a2a }), 0, Math.PI / 2);
+    C(0.008, 1.3, 0.3, 2.1, -0.75, blk); C(0.06, 0.4, 0.9, 0.55, -0.5, blk, 0, Math.PI / 2);
     scene.add(g);
     for (const o of [-1.7, 0, 1.7]) colCirc(13 + Math.cos(0.7) * o * 1.0 * -1 + 0, 9.5 + Math.sin(0.7) * o * -1 * -1 * 0 + Math.sin(0.7) * o, 1.3);
   }
