@@ -1,6 +1,6 @@
 {
   "name": "signal-void",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "SIGNAL VOID - horror radio game",
   "dependencies": {
