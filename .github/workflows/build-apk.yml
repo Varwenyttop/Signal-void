@@ -1,0 +1,68 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Voices from Hugging Face
+        continue-on-error: true
+        run: |
+          pip install piper-tts
+          python3 tools/voices.py piper
+
+      - name: Save voices
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-void-voice
+          path: www/voice
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Landscape + fullscreen
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' $M
+          S=android/app/src/main/res/values/styles.xml
+          sed -i '/name="AppTheme.NoActionBar"/a\        <item name="android:windowFullscreen">true</item>' $S
+
+      - name: Sync web assets
+        run: npx cap sync android
+
+      - name: Fixed signing key and version
+        run: |
+          mkdir -p ~/.android
+          cp tools/debug.keystore ~/.android/debug.keystore
+          V=$((100 + ${{ github.run_number }}))
+          sed -i "s/versionCode 1$/versionCode $V/; s/versionName \"1.0\"/versionName \"1.$V\"/" android/app/build.gradle
+          grep -n "version" android/app/build.gradle
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signal-void-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
