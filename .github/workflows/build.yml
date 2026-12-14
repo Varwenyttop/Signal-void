@@ -37,11 +37,14 @@ jobs:
           pip install piper-tts
           python3 tools/voices.py piper
 
+      - name: Save voices
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-void-voice
+          path: www/voice
+
       - name: Add Android platform
         run: npx cap add android
-
-      - name: Generate App Icons
-        run: npx @capacitor/assets generate --android
 
       - name: Landscape + fullscreen
         run: |
@@ -53,6 +56,18 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
+      # Добавляем зеркало Maven (чтобы не было ошибки 429)
+      - name: Use Maven Mirror
+        run: |
+          echo "allprojects { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; google(); mavenCentral() } }" >> android/build.gradle
+
+      - name: Fixed signing key and version
+        run: |
+          mkdir -p ~/.android
+          cp tools/debug.keystore ~/.android/debug.keystore
+          V=$((100 + ${{ github.run_number }}))
+          sed -i "s/versionCode 1$/versionCode $V/; s/versionName \"1.0\"/versionName \"1.$V\"/" android/app/build.gradle
+          grep -n "version" android/app/build.gradle
 
       - name: Build debug APK
         run: |
