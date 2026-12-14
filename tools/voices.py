@@ -8,6 +8,7 @@ clips += [('mon%d' % i, t, 'mon') for i, t in enumerate(['Открой двер�
 plus = open('www/plus.js').read()
 clips += [('intro%d' % i, t, 'lore') for i, t in enumerate(texts(plus, 'const INTRO = ['))]
 clips += [('story%d' % i, t, 'note') for i, t in enumerate(texts(plus, 'const STORY = ['))]
+clips += [('scream0', 'Я нашло тебя! Теперь твой голос мой!', 'mon')]
 fx = {'lore': 'highpass=f=300,lowpass=f=3200,aecho=0.8:0.6:40:0.25,volume=1.6',
       'note': 'highpass=f=120,lowpass=f=6000',
       'mon': 'asetrate=22050*0.74,aresample=22050,atempo=1.08,aecho=0.8:0.8:90|170:0.5|0.3'}
