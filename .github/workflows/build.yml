@@ -53,14 +53,6 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
-      # Кэширование ключа для обновления поверх старой версии
-      - name: Cache Android Debug Keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: ${{ runner.os }}-debug-keystore-${{ github.ref }}
-          restore-keys: |
-            ${{ runner.os }}-debug-keystore-
 
       - name: Build debug APK
         run: |
