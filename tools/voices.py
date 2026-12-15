@@ -4,11 +4,12 @@ game, places = open('www/game.js').read(), open('www/places.js').read()
 texts = lambda s, a: re.findall(r"'((?:[^'\\]|\\.)*)'", s.split(a, 1)[1].split('];', 1)[0])
 clips = [('lore%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'const LORE = ['))]
 clips += [('note%d' % i, t.strip('«»'), 'note') for i, t in enumerate(texts(places, 'const notes = ['))]
-clips += [('mon%d' % i, t, 'mon') for i, t in enumerate(['Открой дверь. Это я.', 'Помоги мне. Мне холодно.', 'Я тебя вижу.', 'Оператор, ответьте.'])]
+clips += [('mon%d' % i, t, 'mon') for i, t in enumerate(['Открой дверь. Это я.', 'Помоги мне. Мне холодно.', 'Я тебя вижу.', 'Оператор, ответьте.', 'Не оборачивайся.', 'Ты слишком громко дышишь.', 'Я здесь уже давно.', 'Открой. Я только поговорю.', 'Выключи свет. Так лучше.', 'Почему ты не отвечаешь?', 'Я помню этот дом.', 'Сигнал зовёт тебя.', 'Выйди ко мне.', 'Здесь тепло. Иди сюда.', 'Ты уже слушаешь.', 'Не бойся. Скоро всё стихнет.'])]
 fx = {'lore': 'highpass=f=300,lowpass=f=3200,aecho=0.8:0.6:40:0.25,volume=1.6',
       'note': 'highpass=f=120,lowpass=f=6000',
       'mon': 'asetrate=22050*0.74,aresample=22050,atempo=1.08,aecho=0.8:0.8:90|170:0.5|0.3'}
-clips += [('intro%d' % i, t, 'lore') for i, t in enumerate(texts(open('www/upgrade.js', encoding='utf8').read(), 'const INTRO = ['))]
+clips += [('intro%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'window.INTRO = ['))]
+clips += [('st%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'const STORY = ['))]
 piper = sys.argv[1:] == ['piper']
 tmp = tempfile.mkdtemp()
 def model(name):
