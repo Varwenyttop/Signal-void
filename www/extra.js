@@ -11,6 +11,15 @@ GFX.init = function (renderer, scene, camera) {
   const Y = (x, z) => GFX.ground(x, z);
   const solid = (x, z, r) => { GFX.statCirc.push({ x, z, r }); GFX.circles.push({ x, z, r }); };
 
+  // детали двора
+  const prop = (g, m, x, h, z, rx, rz) => add(g, m, x, Y(x, z) + h, z, rx, rz);
+  for (let i = 0; i < 15; i++) { const row = i < 6 ? 0 : i < 11 ? 1 : i < 14 ? 2 : 3, n = i - [0, 6, 11, 14][row], x = -5.6 + n * 0.25 + row * 0.12; prop(C(0.12, 0.12, 0.9, 9), wood, x, 0.13 + row * 0.21, 4, Math.PI / 2); prop(C(0.085, 0.085, 0.02, 9), cut, x, 0.13 + row * 0.21, 4.46, Math.PI / 2); }
+  for (const [x, z] of [[4.4, 3.6], [4.95, 3.9]]) { prop(C(0.32, 0.32, 0.9, 16), red, x, 0.45, z); for (const h of [0.1, 0.45, 0.8]) prop(C(0.34, 0.34, 0.04, 16), metal, x, h, z); }
+  prop(C(0.14, 0.18, 0.5), wood, -5.2, 0.25, 6); prop(B(0.05, 0.6, 0.05), cut, -5.1, 0.72, 6, 0, -0.5); prop(B(0.24, 0.12, 0.04), metal, -5.24, 0.54, 6);
+  for (const x of [3.6, 3.95]) { prop(B(0.28, 0.42, 0.16), M(0x3d4a2c, 0.6, 0.4), x, 0.21, 6.3); prop(B(0.14, 0.05, 0.05), metal, x, 0.46, 6.3); }
+  for (const dx of [-0.07, 0.07]) prop(C(0.02, 0.02, 0.03), cut, -2.9 + dx * 2.4, 0.6, 5.58, Math.PI / 2);
+  for (let i = 0; i < 5; i++) prop(B(0.3, 0.008, 0.01), metal, -2.9, 0.62 + i * 0.03, 5.595);
+
   // радио на ящике
   let y = Y(-2.9, 5.7);
   add(B(0.6, 0.55, 0.45), wood, -2.9, y + 0.28, 5.7); add(B(0.46, 0.26, 0.2), red, -2.9, y + 0.68, 5.7);

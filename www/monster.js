@@ -20,18 +20,15 @@ GFX.makeEntity = function () {
     for (let i = 0; i < 7; i++) { const j = new THREE.Group(); j.position.z = i ? -0.14 : 0; p.add(j); const r = 0.032 * (1 - i / 8); const c = add(j, cone, skin, 0, 0, -0.08, r, 0.18, r); c.rotation.x = -Math.PI / 2; chain.push(j); p = j; }
     u.tend.push(chain);
   }
-  // рёбра, позвонки, жилы и обломки антенн
-  const bone = std(0x6e6256, 0.6);
-  for (let i = 0; i < 6; i++) {
-    for (const s of [-1, 1]) { const r = add(u.tor, new THREE.TorusGeometry(0.17 - i * 0.008, 0.012, 5, 12, 2.1), bone, s * 0.015, 0.3 + i * 0.085, 0.01); r.rotation.set(Math.PI / 2, 0, s > 0 ? -0.45 : 1.5); }
-    const v = add(u.tor, cone, bone, 0, 0.28 + i * 0.12, -0.19, 0.035, 0.13 + (i % 3) * 0.04, 0.035); v.rotation.x = -1.9;
-    const d = add(u.head, cone, pale, (i - 2.5) * 0.022, -0.1 - (i % 3) * 0.02, 0.27, 0.003, 0.09 + (i % 3) * 0.05, 0.003); d.rotation.x = Math.PI;
-  }
-  for (let i = 0; i < 9; i++) { const w = add(u.head, new THREE.TorusGeometry(0.05 + (i % 3) * 0.025, 0.0028, 4, 10, 2.4), skin, Math.sin(i * 2.4) * 0.1, 0.1 + (i % 4) * 0.045, 0.2); w.rotation.set(i * 0.4, i * 0.9, i * 1.7); }
-  for (const [x, y, a] of [[-0.19, 0.78, 0.7], [0.21, 0.7, -0.9], [0.12, 0.95, -0.35]]) { const r = add(u.tor, new THREE.CylinderGeometry(0.006, 0.01, 0.55, 5), std(0x3a3f44, 0.3), x, y, -0.12); r.rotation.z = a; add(r, ball, red, 0, 0.29, 0, 0.012, 0.012, 0.012); add(r, new THREE.BoxGeometry(0.16, 0.008, 0.008), skin, 0, 0.16, 0); }
   // чёрный дым вокруг тела
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(90 * 3), 3));
   u.smoke = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x050505, size: 0.13, transparent: true, opacity: 0.6, depthWrite: false })); u.smoke.frustumCulled = false; g.add(u.smoke);
+  // рёбра, позвонки, рога и свисающие провода
+  for (let i = 0; i < 6; i++) for (const k of [-1, 1]) { const o = add(u.tor, new THREE.TorusGeometry(0.15 - i * 0.012, 0.011, 5, 12, 2.2), pale, k * 0.015, 0.75 - i * 0.09, 0.02); o.rotation.set(Math.PI / 2, 0, k > 0 ? -0.5 : Math.PI + 0.5 - 2.2); }
+  for (let i = 0; i < 11; i++) { const o = add(u.tor, cone, pale, 0, 0.05 + i * 0.09, -0.15, 0.022, 0.11, 0.022); o.rotation.x = -1.9; }
+  for (const k of [-1, 1]) for (let i = 0; i < 4; i++) { const o = add(u.head, cone, skin, k * (0.08 + i * 0.055), 0.3 + i * 0.07, -0.02, 0.022 - i * 0.003, 0.17, 0.022 - i * 0.003); o.rotation.z = -k * (i % 2 ? 1.4 : 0.5); }
+  for (let i = 0; i < 14; i++) { const o = add(u.head, cone, skin, Math.sin(i * 2.4) * 0.14, -0.08, Math.cos(i * 2.4) * 0.09, 0.004, 0.25 + (i % 4) * 0.08, 0.004); o.rotation.x = Math.PI; }
+  for (let i = 0; i < 9; i++) add(u.head, ball, hole, Math.sin(i * 5) * 0.08, 0.2 + (i % 3) * 0.025, 0.3, 0.003, 0.02, 0.003);
   u.head.scale.setScalar(1.6);
   u.sp = { t: 0, z: 0, x: 0, rage: 0 };
   return g;
