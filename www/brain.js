@@ -1,6 +1,7 @@
 // умные повадки, ложные испуги и скример
 (function () {
-let ac, scrOn = false, miniCd = 0, fakeCd = 20, cutCd = 0, seenAgo = 99, wasHid = false, wasSee = false, termT = 0, lastYaw = 0, turn = 0, px = 0, pz = 0, vx = 0, vz = 0;
+const fw2 = new THREE.Vector3();
+let ac, scrOn = false, miniCd = 0, fakeCd = 20, cutCd = 0, seenAgo = 99, wasSee = false, termT = 0, lastYaw = 0, turn = 0, px = 0, pz = 0, vx = 0, vz = 0;
 const audio = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); return ac; };
 function shriek(dur, vol) {
   const a = audio(), t = a.currentTime, out = a.createDynamicsCompressor(); out.connect(a.destination);
@@ -43,13 +44,10 @@ updateEntity = function (dt, moving, sprinting) {
   up0(dt, moving, sprinting);
   if (!ent || dead) { turn = 0; lastYaw = yaw; return; }
   const g = ent.g.position, d = Math.hypot(P.x - g.x, P.z - g.z), sp = Math.hypot(vx, vz), inside = insideCab(P.x, P.z);
-  camera.getWorldDirection(fwd); const dot = (fwd.x * (g.x - P.x) + fwd.z * (g.z - P.z)) / (d * Math.max(0.01, Math.hypot(fwd.x, fwd.z)));
+  camera.getWorldDirection(fw2); const fwd = fw2; const dot = (fwd.x * (g.x - P.x) + fwd.z * (g.z - P.z)) / (d * Math.max(0.01, Math.hypot(fwd.x, fwd.z)));
   // упреждение: потеряв из виду, бежит туда, куда ты направлялся
   if (wasSee && !ent.seenNow && !hid && ent.mem.seen && sp < 12) { ent.mem.seen.x += vx * 1.6; ent.mem.seen.z += vz * 1.6; }
   seenAgo = ent.seenNow ? 0 : seenAgo + dt; wasSee = ent.seenNow;
-  // заметил, куда ты спрятался
-  if (hid && !wasHid && seenAgo < 1.5 && d < 25 && Math.random() < 0.6) ent.knowSpot = hid.spot.id;
-  wasHid = !!hid;
   // долгая работа за терминалом выдаёт тебя
   termT = termOpen ? termT + dt : 0; if (termT > 20) { termT = 0; noiseEvent(P.x, P.z, 40); }
   if ((ent.state === 'stalk' || ent.state === 'search') && !inside && dot < 0.2) {

@@ -54,8 +54,7 @@ function puzzle(len, done) {
 const q = () => save.quota || (save.quota = { day: 1, got: 0, fails: 0 });
 const need = () => 100 + 60 * (q().day - 1) + 10 * Math.max(0, q().day - 4);
 function sw(b) { b.on = !b.on; b.bulb.material = b.on ? b.glow : b.trim; b.lever.rotation.z = b.on ? 0.9 : 0; beep(b.on ? 500 : 250, 0.1, 0.1); noiseEvent(b.x, b.z, 25); }
-const near0 = EXTRA.near;
-EXTRA.near = p => {
+function installNear(near0) { EXTRA.near = p => {
   const h = near0 && near0(p); if (h) return h;
   for (const b of built) {
     if (Math.hypot(p.x - b.x, p.z - b.z) > b.r + 2) continue;
@@ -72,10 +71,9 @@ EXTRA.near = p => {
     if (is(b.sw)) return { label: () => b.on ? 'выключить свет' : 'включить рубильник', use: () => sw(b) };
   }
   return null;
-};
+}; }
 let hud, last = null, wasNight = null, t = 0;
-const tick = GFX.tick;
-GFX.tick = function (dt, tt, gh, e) {
+function installTick(tick) { GFX.tick = function (dt, tt, gh, e) {
   tick.apply(this, arguments);
   if (!started) return;
   if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;color:#fd8;font:12px monospace;text-align:center;text-shadow:0 0 3px #000;white-space:pre'; document.body.appendChild(hud); }
@@ -96,5 +94,6 @@ GFX.tick = function (dt, tt, gh, e) {
   let line = 'День ' + Q.day + ' · Квота ◈' + Q.got + '/' + need();
   if (best) { const rel = Math.atan2(P.x - best.x, P.z - best.z) - yaw; line += '\n' + '↑↖←↙↓↘→↗'[((Math.round(rel / 0.7854) % 8) + 8) % 8] + ' ' + best.name + ' ' + Math.round(bd) + ' м · ◈' + best.pay; }
   hud.textContent = line;
-};
+}; }
+window.BLD = { install() { if (this.done) return; this.done = true; installNear(EXTRA.near); installTick(GFX.tick); } };
 })();

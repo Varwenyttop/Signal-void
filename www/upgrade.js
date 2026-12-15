@@ -1,3 +1,4 @@
+if (window.BLD) BLD.install();
 // новые сигналы, захват, прослушивание, вступление
 (function () {
 const NEW = {
@@ -12,7 +13,7 @@ const add0 = addSig; addSig = function () { add0.apply(this, arguments); if (Mat
 const lines0 = baseLines; baseLines = it => NEW[it.kind] ? [...NEW[it.kind].t, 'ТИП: ' + NEW[it.kind].n] : lines0(it);
 const res0 = resolve; resolve = function (act) {
   const it = getItem(selDone), d = it && NEW[it.kind]; if (!d) return res0(act);
-  const bad = it.bad; it.kind = d.as; res0(act);
+  const bad = it.dec !== it.mod, k0 = it.kind; it.kind = d.as; res0(act); it.kind = k0;
   if (act !== 'del' && !bad) { const m = d.fx(); if (m) toast(m, 4000); }
 };
 let ac;
