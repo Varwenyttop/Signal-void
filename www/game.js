@@ -776,23 +776,25 @@ const nearDoor = () => Math.hypot(P.x, P.z - 3.75) < 1.9;
 function nearCrate() { let best = null, bd = 2.6; for (const c of crates) { const d = Math.hypot(P.x - c.x, P.z - c.z); if (d < bd) { bd = d; best = c; } } return best; }
 function contextHint() {
   if (termOpen || dead) return null; if (hid) return 'ДЕЙСТВИЕ: выйти из укрытия';
+  if (carryP && atSpot(carryP)) return 'ДЕЙСТВИЕ: установить — ' + carryP.name;
   if (nearTerm()) return power ? 'ДЕЙСТВИЕ: открыть терминал' : 'Нет питания — генератор у сарая';
   if (!power && nearShed()) return 'ДЕЙСТВИЕ: запустить генератор';
   if (nearDoor()) { const s = door.state; return s === 'open' ? 'ДЕЙСТВИЕ: закрыть дверь' : s === 'closed' ? (upl('lock') ? 'ДЕЙСТВИЕ: запереть дверь' : 'ДЕЙСТВИЕ: открыть дверь') : s === 'locked' ? 'ДЕЙСТВИЕ: отпереть дверь' : 'ДЕЙСТВИЕ: починить дверь (◈20)'; }
   const sp = nearSpot(); if (sp) return 'ДЕЙСТВИЕ: спрятаться (' + sp.name + ')';
   const it = EXTRA.near(P); if (it) return 'ДЕЙСТВИЕ: ' + it.label();
-  const pc = nearParcel(); if (pc) return 'ДЕЙСТВИЕ: открыть посылку (' + pc.name + ')';
+  const pHint = parcelHint(); if (pHint) return pHint;
   if (!carry && nearCrate()) return 'ДЕЙСТВИЕ: взять посылку'; return null;
 }
 function useAction() {
   if (!started || dead || termOpen) return;
   if (hid) { exitHide(); return; }
+  if (carryP && atSpot(carryP)) { installCarried(); return; }
   if (nearTerm()) { if (power) openTerm(); else toast('Нет питания. Генератор у сарая.'); return; }
   if (!power && nearShed()) { restorePower(); return; }
   if (nearDoor()) { toggleDoor(); return; }
   const sp = nearSpot(); if (sp) { enterHide(sp); return; }
   const it = EXTRA.near(P); if (it) { it.use({ toast, tea: () => { stamina = maxStam(); fear = 0; fearBoost = 0; }, beep, voice: n => VOICE.play(n), credits: n => { save.credits += n; persist(); }, battery: () => { battery = maxBatt(); }, signal: () => { if (sigs.length < 4) addSig(); }, noise: r => noiseEvent(P.x, P.z, r) }); beep(420, 0.08, 0.08); return; }
-  const pc = nearParcel(); if (pc) { openParcel(pc); return; }
+  if (parcelAct()) return;
   const c = !carry && nearCrate();
   if (c) { scene.remove(c.g); crates.splice(crates.indexOf(c), 1); carry = { val: c.val }; beep(500, 0.1, 0.1); toast('Посылка у тебя. Неси к домику!'); }
 }
@@ -1325,24 +1327,74 @@ const drone = { g: new THREE.Group(), ph: null, t: 0, ord: null, dir: { x: 1, z:
 const pad = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.15, 28), new THREE.MeshBasicMaterial({ color: 0x2288ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
 pad.rotation.x = -Math.PI / 2; pad.position.set(PAD.x, GFX.ground(PAD.x, PAD.z) + 0.04, PAD.z); scene.add(pad);
 
-// посылки на земле
-const pmesh = []; let pSig = '';
+// посылки: физические предметы
+const pmesh = []; let pSig = '', carryP = null; const _dv = new THREE.Vector3();
 const POFF = [[0, 0], [0.75, 0.2], [-0.75, 0.2], [0.3, -0.75], [-0.3, -0.75], [1.25, -0.5]];
-function addPMesh(p, i, fallY) {
-  const g = makeParcel(p.kind), o = POFF[i % 6], x = PAD.x + o[0], z = PAD.z + o[1], gy = GFX.ground(x, z);
-  g.position.set(x, fallY === undefined ? gy : fallY, z); g.rotation.y = i * 0.7; scene.add(g);
-  const it = itemOf(p); pmesh.push({ id: p.id, g, x, z, gy, name: it ? it.n : 'посылка', fall: fallY !== undefined, vy: 0 });
+const SPOTS = {
+  term: { n: 'терминал', at: () => nearTerm() },
+  bench: { n: 'верстак у сарая', at: () => nearShed() },
+  door: { n: 'дверь дома', at: () => nearDoor() },
+  hatch: { n: 'люк в полу', at: () => Math.hypot(P.x + 3.0, P.z + 0.8) < 1.7 },
+  win: { n: 'окно дома', at: () => GFX.windows.some(w => Math.hypot(P.x - w.inn.x, P.z - w.inn.z) < 2.2) }
+};
+const SPOT_OF = { gain: 'term', cores: 'term', buf: 'term', autof: 'term', analyzer: 'term', dspeed: 'term', stam: 'bench', batt: 'bench', shoes: 'bench', light2: 'bench', motion: 'bench', lock: 'door', door: 'door', alarm: 'door', boards: 'win', bunker: 'hatch' };
+const spotOf = m => SPOTS[SPOT_OF[m.p.k]] || SPOTS.term;
+const atSpot = m => m.p.kind === 'up' && spotOf(m).at();
+function addPMesh(p, fallY) {
+  const g = makeParcel(p.kind), gy = GFX.ground(p.x, p.z), it = itemOf(p);
+  g.position.set(p.x, fallY === undefined ? gy : fallY, p.z); g.rotation.y = p.ry || 0; scene.add(g);
+  const m = { id: p.id, p, g, x: p.x, y: g.position.y, z: p.z, vx: 0, vy: 0, vz: 0, name: it ? it.n : 'посылка', held: false, rest: fallY === undefined };
+  pmesh.push(m); return m;
 }
 function syncParcels() {
   const sg = save.parcels.map(p => p.id).join(','); if (sg === pSig) return; pSig = sg;
-  for (const m of pmesh.splice(0)) scene.remove(m.g);
-  save.parcels.forEach((p, i) => addPMesh(p, i));
+  for (let i = pmesh.length - 1; i >= 0; i--) if (!save.parcels.some(p => p.id === pmesh[i].id)) { scene.remove(pmesh[i].g); if (carryP === pmesh[i]) carryP = null; pmesh.splice(i, 1); }
+  save.parcels.forEach((p, i) => { if (!pmesh.some(m => m.id === p.id)) { if (p.x === undefined) { const o = POFF[i % 6]; p.x = PAD.x + o[0]; p.z = PAD.z + o[1]; } addPMesh(p); } });
 }
-function nearParcel() { let b = null, bd = 2.4; for (const m of pmesh) { if (m.fall) continue; const d = Math.hypot(P.x - m.x, P.z - m.z); if (d < bd) { bd = d; b = m; } } return b; }
-function openParcel(m) {
-  if (hid || dead) return; const i = save.parcels.findIndex(p => p.id === m.id); if (i < 0) return; const p = save.parcels.splice(i, 1)[0], it = itemOf(p);
-  if (p.kind === 'up') { save.up[p.k] = upl(p.k) + 1; applyUpgrades(); toast('🔧 Установлено: ' + it.n + ' ур. ' + upl(p.k) + '. ' + it.d, 4500); } else it.use();
-  persist(); beep(700, 0.15, 0.1); noiseEvent(P.x, P.z, 6);
+function nearParcel() { if (carryP) return null; let b = null, bd = 2.4; for (const m of pmesh) { if (m.held || !m.rest) continue; const d = Math.hypot(P.x - m.x, P.z - m.z); if (d < bd) { bd = d; b = m; } } return b; }
+function parcelHint() {
+  if (hid || dead) return null; if (carryP) return 'ДЕЙСТВИЕ: поставить посылку (нести: ' + spotOf(carryP).n + ')';
+  const m = nearParcel(); if (!m) return null; return m.p.kind === 'up' ? 'ДЕЙСТВИЕ: поднять — ' + m.name + ' (нести: ' + spotOf(m).n + ')' : 'ДЕЙСТВИЕ: открыть посылку (' + m.name + ')';
+}
+function parcelAct() {
+  if (hid || dead) return false; if (carryP) { dropCarried(); return true; }
+  const m = nearParcel(); if (!m) return false;
+  if (m.p.kind === 'up') { if (carry) { toast('Руки заняты'); return true; } m.held = true; m.rest = false; carryP = m; beep(500, 0.1, 0.1); noiseEvent(P.x, P.z, 4); toast('📦 ' + m.name + '. Неси к месту установки: ' + spotOf(m).n + '.', 4500); }
+  else { const i = save.parcels.indexOf(m.p); if (i >= 0) save.parcels.splice(i, 1); scene.remove(m.g); pmesh.splice(pmesh.indexOf(m), 1); pSig = save.parcels.map(x => x.id).join(','); itemOf(m.p).use(); persist(); beep(700, 0.15, 0.1); noiseEvent(P.x, P.z, 6); }
+  return true;
+}
+function dropCarried() {
+  const m = carryP; if (!m) return; camera.getWorldDirection(_dv); const l = Math.hypot(_dv.x, _dv.z) || 1, hx = _dv.x / l, hz = _dv.z / l;
+  m.held = false; carryP = null; m.x = P.x + hx * 0.8; m.z = P.z + hz * 0.8; m.y = P.y + 1.0; m.vx = hx * 2.5; m.vz = hz * 2.5; m.vy = 0.5; m.rest = false; beep(420, 0.08, 0.08);
+}
+function installCarried() {
+  const m = carryP, p = m.p, it = itemOf(p), i = save.parcels.indexOf(p); if (i >= 0) save.parcels.splice(i, 1);
+  scene.remove(m.g); pmesh.splice(pmesh.indexOf(m), 1); carryP = null; pSig = save.parcels.map(x => x.id).join(',');
+  save.up[p.k] = upl(p.k) + 1; applyUpgrades(); persist(); beep(700, 0.15, 0.1); noiseBurst(1800, 4, 'bandpass', 0.25, 0.4, 0); noiseEvent(P.x, P.z, 10);
+  toast('🔧 Установлено: ' + it.n + ' ур. ' + upl(p.k) + '. ' + it.d, 4500);
+}
+const GRAV = 14;
+function stepBodies(dt) {
+  if (carryP && (hid || dead)) dropCarried();
+  if (carryP) { camera.getWorldDirection(_dv); const l = Math.hypot(_dv.x, _dv.z) || 1, m = carryP; m.x = camera.position.x + _dv.x / l * 0.85; m.z = camera.position.z + _dv.z / l * 0.85; m.y = camera.position.y - 0.62; m.g.position.set(m.x, m.y, m.z); m.g.rotation.set(0.15, Math.atan2(_dv.x, _dv.z), 0); }
+  for (const m of pmesh) {
+    if (m.held) continue;
+    const pdx = m.x - P.x, pdz = m.z - P.z, pd = Math.hypot(pdx, pdz);
+    if (pd < 0.85 && Math.abs(P.y + 0.8 - m.y) < 1.4) { const k = (0.85 - pd) * 9 + 1.5; m.vx = pdx / (pd || 1) * k; m.vz = pdz / (pd || 1) * k; m.rest = false; }
+    if (!m.rest) {
+      m.vy -= GRAV * dt; m.x += m.vx * dt; m.z += m.vz * dt; m.y += m.vy * dt;
+      const q = { x: m.x, z: m.z }; collideAt(q, 0.3, true); if (q.x !== m.x || q.z !== m.z) { m.x = q.x; m.z = q.z; m.vx *= 0.3; m.vz *= 0.3; }
+      const gy = GFX.ground(m.x, m.z);
+      if (m.y <= gy) {
+        const v = -m.vy; m.y = gy;
+        if (v > 3) { noiseBurst(110 + 20 * v, 1, 'lowpass', 0.25, Math.min(0.8, 0.12 * v), panOf(m.x - P.x, m.z - P.z)); noiseEvent(m.x, m.z, clamp(v * 1.5, 4, DRONE_NOISE[1])); }
+        m.vy = v > 3 ? v * 0.28 : 0; const f = Math.exp(-7 * dt); m.vx *= f; m.vz *= f;
+        if (Math.hypot(m.vx, m.vz) < 0.06 && m.vy === 0) { m.vx = m.vz = 0; m.rest = true; m.p.x = m.x; m.p.z = m.z; m.p.ry = m.g.rotation.y; m.g.rotation.x = m.g.rotation.z = 0; persist(); }
+      }
+      m.g.rotation.y += Math.hypot(m.vx, m.vz) * dt * 0.7; m.g.rotation.x = m.rest ? 0 : clamp(m.vy * 0.04, -0.3, 0.3);
+    }
+    m.g.position.set(m.x, m.y, m.z); m.g.userData.led.visible = Math.sin(tt * 5 + m.id) > -0.2;
+  }
 }
 
 // полёт дрона
@@ -1357,11 +1409,7 @@ function droneStep(dt) {
   for (const o of save.orders) if (!o.fly && o.eta > 0) { o.eta -= dt; tick = true; }
   if (tick) { drone.sv = (drone.sv || 0) - dt; if (drone.sv <= 0) { drone.sv = 5; persist(); } }
   if (!drone.ph) { const o = save.orders.find(x => !x.fly && x.eta <= 0); if (o) dispatch(o); }
-  syncParcels();
-  for (const m of pmesh) {
-    if (m.fall) { m.vy -= 9 * dt; m.g.position.y += m.vy * dt; if (m.g.position.y <= m.gy) { m.g.position.y = m.gy; m.fall = false; noiseBurst(110, 1, 'lowpass', 0.3, 0.7, panOf(m.x - P.x, m.z - P.z)); noiseEvent(m.x, m.z, DRONE_NOISE[1]); } }
-    m.g.userData.led.visible = Math.sin(tt * 5 + m.id) > -0.2;
-  }
+  syncParcels(); stepBodies(dt);
   pad.material.opacity = 0.35 + 0.3 * Math.sin(tt * 2.2);
   const g = drone.g; if (!drone.ph) return;
   drone.t += dt; const gy = GFX.ground(PAD.x, PAD.z);
@@ -1376,15 +1424,17 @@ function droneStep(dt) {
     g.rotation.x *= 0.9; g.position.y = Math.max(gy + 3.1, g.position.y - 2.4 * dt); if (g.position.y <= gy + 3.1) { drone.ph = 'drop'; drone.t = 0; }
   } else if (ph === 'drop') {
     if (drone.t > 0.8) {
-      const o = drone.ord, p = { id: o.id, kind: o.kind, k: o.k }, i = save.parcels.length;
-      save.orders.splice(save.orders.indexOf(o), 1); save.parcels.push(p); drone.hang.visible = false; addPMesh(p, i, g.position.y - 1.8); pSig = save.parcels.map(x => x.id).join(',');
-      persist(); beep(880, 0.12, 0.1); setTimeout(() => beep(1100, 0.12, 0.1), 160); toast('🚁 Дрон доставил: ' + itemOf(p).n + '. Забери посылку у дома.', 4500);
+      const o = drone.ord, i = save.parcels.length, off = POFF[i % 6], p = { id: o.id, kind: o.kind, k: o.k, x: PAD.x + off[0], z: PAD.z + off[1] };
+      save.orders.splice(save.orders.indexOf(o), 1); save.parcels.push(p); drone.hang.visible = false;
+      const m = addPMesh(p, g.position.y - 1.8); m.vx = rnd(-0.6, 0.6); m.vz = rnd(-0.6, 0.6); pSig = save.parcels.map(x => x.id).join(',');
+      persist(); beep(880, 0.12, 0.1); setTimeout(() => beep(1100, 0.12, 0.1), 160); toast('🚁 Дрон доставил: ' + itemOf(p).n + '. Посылка лежит у дома.', 4500);
       drone.ph = 'out'; drone.t = 0;
     }
   } else if (ph === 'out') {
     g.position.x += drone.dir.x * 14 * dt; g.position.z += drone.dir.z * 14 * dt; g.position.y += 6 * dt; g.rotation.y = Math.atan2(drone.dir.x, drone.dir.z); g.rotation.x = 0.15;
     if (drone.t > 9) { g.visible = false; drone.ph = null; }
   }
+  const sw = (ph === 'in' || ph === 'out') ? 0.22 : 0.07; drone.hang.rotation.x = -g.rotation.x + Math.sin(tt * 2.1) * sw * 0.5; drone.hang.rotation.z = Math.sin(tt * 1.7) * sw;
   drone.snd -= dt; if (drone.snd <= 0 && g.visible) {
     drone.snd = 0.1; const dd = Math.hypot(g.position.x - P.x, g.position.y - P.y, g.position.z - P.z), v = clamp(0.45 * (1 - dd / 110), 0, 0.45) * (insideCab(P.x, P.z) ? 0.5 : 1);
     if (v > 0.01) { noiseBurst(240 + 30 * Math.sin(tt * 40), 3, 'bandpass', 0.12, v, panOf(g.position.x - P.x, g.position.z - P.z)); beep(120, 0.1, v * 0.35); }
@@ -1393,7 +1443,7 @@ function droneStep(dt) {
 let ordT = 0;
 const _update = update;
 update = function (dt) { _update(dt); droneStep(dt); ordT -= dt; if (ordT <= 0) { ordT = 0.5; if (termOpen && view === 'shop') { const ob = $('ordBox'); if (ob) ob.innerHTML = ordHtml(); } } };
-Object.assign(window.__sv, { order: placeOrder, drone, pmesh, orders: () => save.orders, parcels: () => save.parcels, openParcel, nearParcel, PAD });
+Object.assign(window.__sv, { order: placeOrder, drone, pmesh, orders: () => save.orders, parcels: () => save.parcels, parcelAct, nearParcel, installCarried, atSpot, carried: () => carryP, PAD });
 
 applyUpgrades(); setDoorState('open');
 resize();
