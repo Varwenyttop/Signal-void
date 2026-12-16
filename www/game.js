@@ -5,7 +5,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- save ----------
-const defSave = () => ({ credits: 0, up: { gain: 0, stam: 0, batt: 0, cores: 0, buf: 0, autof: 0, analyzer: 0, shoes: 0, light2: 0, motion: 0, lock: 0, door: 0, boards: 0, bunker: 0, alarm: 0 }, decoded: 0, q: 3, qManual: false, v: 4, pipe: { n: 0, items: [] }, lore: [], quar: 0, mon: { heat: {}, nights: 0 } });
+const defSave = () => ({ credits: 0, orders: [], parcels: [], ordN: 0, up: { dspeed: 0, gain: 0, stam: 0, batt: 0, cores: 0, buf: 0, autof: 0, analyzer: 0, shoes: 0, light2: 0, motion: 0, lock: 0, door: 0, boards: 0, bunker: 0, alarm: 0 }, decoded: 0, q: 3, qManual: false, v: 4, pipe: { n: 0, items: [] }, lore: [], quar: 0, mon: { heat: {}, nights: 0 } });
 let save = defSave();
 try { const s = JSON.parse(localStorage.getItem('sv_save') || 'null'); if (s && s.up) save = Object.assign(defSave(), s); if (!save.v || save.v < 2) { save.v = 2; if (!save.qManual) save.q = 3; } save.up = Object.assign(defSave().up, save.up); if (!save.mon || !save.mon.heat) save.mon = { heat: {}, nights: 0 }; save.v = 4; if (!save.pipe || !save.pipe.items) save.pipe = { n: 0, items: [] }; if (!save.lore) save.lore = []; } catch (e) {}
 function persist() { try { localStorage.setItem('sv_save', JSON.stringify(save)); } catch (e) {} }
@@ -367,6 +367,7 @@ const TREE = [
     { k: 'cores', n: 'Ядра декодера', d: '+1 параллельное декодирование', max: 4, base: 90, req: [['gain', 1]] },
     { k: 'buf', n: 'Хранилище', d: '+2 слота записей', max: 4, base: 60 },
     { k: 'autof', n: 'Автофильтр+', d: 'Быстрее и чище авто-очистка', max: 3, base: 80, req: [['gain', 2]] },
+    { k: 'dspeed', n: 'Дрон-хаб', d: 'Заказы магазина приходят быстрее', max: 3, base: 70, req: [['gain', 1]] },
     { k: 'analyzer', n: 'Анализатор', d: 'Точная энтропия; тип сигнала', max: 2, base: 130, req: [['cores', 1]] }] },
   { br: 'СНАРЯЖЕНИЕ', nodes: [
     { k: 'stam', n: 'Выносливость', d: '+40 к запасу бега', max: 4, base: 50 },
@@ -383,21 +384,35 @@ const TREE = [
 ];
 const nodeName = k => { for (const b of TREE) for (const n of b.nodes) if (n.k === k) return n.n; return k; };
 const upCost = (n, lv) => Math.round(n.base * Math.pow(lv + 1, 1.45));
+let shopTab = 'up';
 function renderShop() {
-  $('crT').textContent = '◈ ' + save.credits; const box = $('shopList'); box.innerHTML = ''; box.className = 'tree';
-  for (const br of TREE) {
+  $('crT').textContent = '◈ ' + save.credits; const box = $('shopList'); box.innerHTML = ''; box.className = '';
+  const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-bottom:8px';
+  [['up', 'УЛУЧШЕНИЯ'], ['goods', 'ТОВАРЫ']].forEach(([k, t]) => { const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = t; if (shopTab === k) b.style.background = '#143'; b.onclick = () => { shopTab = k; renderShop(); }; bar.appendChild(b); });
+  box.appendChild(bar);
+  const ob = document.createElement('div'); ob.id = 'ordBox'; ob.className = 'shopRow'; ob.style.cssText += ';display:block;font-size:12px'; ob.innerHTML = ordHtml(); box.appendChild(ob);
+  const grid = document.createElement('div'); grid.className = 'tree'; box.appendChild(grid);
+  if (shopTab === 'goods') {
+    const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = 'ИНТЕРНЕТ-МАГАЗИН · ДОСТАВКА ДРОНОМ'; col.appendChild(h);
+    for (const g of GOODS) {
+      const d = document.createElement('div'); d.className = 'tcard'; d.innerHTML = '<b>' + g.n + '</b><br><span>' + g.d + '</span><br>';
+      const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = '◈ ' + g.price + ' · заказать'; b.onclick = () => placeOrder('goods', g.k, g.price); d.appendChild(b); col.appendChild(d);
+    }
+    grid.appendChild(col); grid.style.gridTemplateColumns = '1fr';
+  } else for (const br of TREE) {
     const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = br.br; col.appendChild(h);
     for (const n of br.nodes) {
-      const lv = upl(n.k), need = (n.req || []).filter(r => upl(r[0]) < r[1]).map(r => nodeName(r[0]) + ' ур.' + r[1]);
+      const lv = upl(n.k), pd = pend(n.k), need = (n.req || []).filter(r => upl(r[0]) < r[1]).map(r => nodeName(r[0]) + ' ур.' + r[1]);
       const d = document.createElement('div'); d.className = 'tcard' + (need.length ? ' lock' : '');
-      d.innerHTML = '<b>' + n.n + '</b> ' + '●'.repeat(lv) + '○'.repeat(n.max - lv) + '<br><span>' + n.d + '</span><br>';
+      d.innerHTML = '<b>' + n.n + '</b> ' + '●'.repeat(lv) + (pd ? '◐' : '') + '○'.repeat(Math.max(0, n.max - lv - (pd ? 1 : 0))) + '<br><span>' + n.d + '</span><br>';
       const b = document.createElement('button'); b.className = 'pbtn small';
       if (lv >= n.max) { b.textContent = 'МАКС'; b.disabled = true; }
+      else if (pd) { b.textContent = '📦 Заказано — жди дрона'; b.disabled = true; }
       else if (need.length) { b.textContent = 'Нужно: ' + need.join(', '); b.disabled = true; }
-      else { const c = upCost(n, lv); b.textContent = '◈ ' + c; b.onclick = () => { if (save.credits >= c) { save.credits -= c; save.up[n.k] = lv + 1; applyUpgrades(); persist(); beep(700, 0.15, 0.1); renderAll(); } else toast('Не хватает кредитов'); }; }
+      else { const c = upCost(n, lv); b.textContent = '◈ ' + c + ' · заказать'; b.onclick = () => placeOrder('up', n.k, c); }
       d.appendChild(b); col.appendChild(d);
     }
-    box.appendChild(col);
+    grid.appendChild(col);
   }
   $('qBtn').textContent = 'Графика: ' + QN[GFX.q];
 }
@@ -766,6 +781,7 @@ function contextHint() {
   if (nearDoor()) { const s = door.state; return s === 'open' ? 'ДЕЙСТВИЕ: закрыть дверь' : s === 'closed' ? (upl('lock') ? 'ДЕЙСТВИЕ: запереть дверь' : 'ДЕЙСТВИЕ: открыть дверь') : s === 'locked' ? 'ДЕЙСТВИЕ: отпереть дверь' : 'ДЕЙСТВИЕ: починить дверь (◈20)'; }
   const sp = nearSpot(); if (sp) return 'ДЕЙСТВИЕ: спрятаться (' + sp.name + ')';
   const it = EXTRA.near(P); if (it) return 'ДЕЙСТВИЕ: ' + it.label();
+  const pc = nearParcel(); if (pc) return 'ДЕЙСТВИЕ: открыть посылку (' + pc.name + ')';
   if (!carry && nearCrate()) return 'ДЕЙСТВИЕ: взять посылку'; return null;
 }
 function useAction() {
@@ -776,6 +792,7 @@ function useAction() {
   if (nearDoor()) { toggleDoor(); return; }
   const sp = nearSpot(); if (sp) { enterHide(sp); return; }
   const it = EXTRA.near(P); if (it) { it.use({ toast, tea: () => { stamina = maxStam(); fear = 0; fearBoost = 0; }, beep, voice: n => VOICE.play(n), credits: n => { save.credits += n; persist(); }, battery: () => { battery = maxBatt(); }, signal: () => { if (sigs.length < 4) addSig(); }, noise: r => noiseEvent(P.x, P.z, r) }); beep(420, 0.08, 0.08); return; }
+  const pc = nearParcel(); if (pc) { openParcel(pc); return; }
   const c = !carry && nearCrate();
   if (c) { scene.remove(c.g); crates.splice(crates.indexOf(c), 1); carry = { val: c.val }; beep(500, 0.1, 0.1); toast('Посылка у тебя. Неси к домику!'); }
 }
@@ -940,22 +957,6 @@ function tones(list, dirt) {
 const el = (tag, css, par, txt) => { const e = document.createElement(tag); e.style.cssText = css; if (txt) e.textContent = txt; par.appendChild(e); return e; };
 const listen = el('button', '', $('v_anal').firstElementChild, '🔊 ПРОСЛУШАТЬ'); listen.className = 'pbtn small';
 listen.onclick = () => { const it = getItem(selDone); if (!it) return toast('Выбери запись'); tones(NEW[it.kind] ? NEW[it.kind].s : it.kind === 'anom' ? [90, 95, 70, 66] : [700, 900, 700, 1100], 1 - it.q); };
-// захват: три раза поймать бегунок в зелёной зоне
-const cap = $('capture'), take = cap.onclick;
-cap.onclick = () => {
-  if (!bestLock().s || items().length >= storCap()) return take();
-  const o = el('div', 'position:fixed;inset:0;z-index:60;background:#010d06ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#8f8;font:16px monospace', document.body);
-  const info = el('div', '', o), bar = el('div', 'position:relative;width:70%;height:26px;border:1px solid #4f8', o), zone = el('div', 'position:absolute;top:0;bottom:0;background:#4f86', bar), dot = el('div', 'position:absolute;top:0;bottom:0;width:4px;background:#ff6', bar);
-  const b = el('button', 'padding:16px 40px;font:18px monospace', o, 'СИНХРОНИЗАЦИЯ'); b.className = 'pbtn';
-  let hit = 0, miss = 0, z = 40, x = 0, run = true; const t0 = performance.now();
-  const move = () => { z = 5 + Math.random() * 70; zone.style.left = z + '%'; zone.style.width = (22 - hit * 4) + '%'; info.textContent = 'Захват: ' + hit + '/3 · промахи: ' + miss + '/3'; };
-  const tick = now => { if (!run) return; x = 50 + 50 * Math.sin((now - t0) / (420 - hit * 70)); dot.style.left = x + '%'; requestAnimationFrame(tick); };
-  b.onclick = () => {
-    if (x >= z && x <= z + 22 - hit * 4) { hit++; tones([500 + hit * 250], 0); } else { miss++; tones([120], 1); }
-    if (hit === 3 || miss === 3) { run = false; o.remove(); if (hit === 3) { const n = items().length; take(); if (!miss && items().length > n) { items()[n].noise *= 0.4; persist(); toast('Чистый захват: помех меньше'); } } else toast('Сигнал сорвался'); } else move();
-  };
-  move(); requestAnimationFrame(tick);
-};
 // вступление
 const INTRO = window.INTRO = [
   'Ноябрь. Радиостанция на краю леса перестала выходить на связь.',
@@ -1003,27 +1004,44 @@ function shriek(dur, vol) {
   const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const n = a.createBufferSource(); n.buffer = buf; n.connect(env(vol * 0.5)); n.start(t);
 }
-function face(c, W, H, k, open) {
-  const s = H * (0.34 + k * 0.3), cx = W / 2 + (Math.random() - 0.5) * s * 0.08, cy = H / 2 + (Math.random() - 0.5) * s * 0.08;
-  const oval = (x, y, rx, ry, col, r) => { c.fillStyle = col; c.beginPath(); c.ellipse(cx + x * s, cy + y * s, rx * s, ry * s, r || 0, 0, 7); c.fill(); };
-  const line = (pts, col, w) => { c.strokeStyle = col; c.lineWidth = w * s; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(cx + p[0] * s, cy + p[1] * s) : c.moveTo(cx + p[0] * s, cy + p[1] * s)); c.stroke(); };
-  const g = c.createRadialGradient(cx, cy - s * 0.3, s * 0.1, cx, cy, s * 1.2); g.addColorStop(0, '#d8ccb8'); g.addColorStop(0.6, '#7a6c5e'); g.addColorStop(1, '#0a0605');
-  oval(0, 0, 0.72, 1.15, g);
-  for (let i = 0; i < 14; i++) { let x = Math.sin(i * 7) * 0.55, y = -1 + (i % 5) * 0.12; const p = [[x, y]]; for (let j = 0; j < 5; j++) p.push([x += Math.sin(i * 3 + j * 5) * 0.07, y += 0.13]); line(p, '#2a0c0c', 0.006); }
-  for (const e of [-1, 1]) { oval(e * 0.3, -0.34, 0.23, 0.3, '#000', e * 0.35); oval(e * 0.28, -0.32, 0.035, 0.035, '#ff2a10'); oval(e * 0.28, -0.32, 0.012, 0.012, '#fff'); line([[e * 0.3, -0.06], [e * 0.34, 0.3], [e * 0.3, 0.6]], '#100', 0.025); }
-  oval(-0.04, -0.02, 0.025, 0.08, '#100', 0.3); oval(0.05, -0.02, 0.025, 0.08, '#100', -0.3);
-  const m = 0.12 + open * 0.4; oval(0, 0.5, 0.36, m, '#050000');
-  c.fillStyle = '#cbbd92';
-  for (let i = -6; i <= 6; i++) for (const d of [-1, 1]) { const x = cx + i * 0.052 * s, y = cy + (0.5 + d * m * Math.sqrt(1 - (i / 7) ** 2)) * s, len = s * (0.09 + (i & 1) * 0.07) * -d; c.beginPath(); c.moveTo(x - s * 0.022, y); c.lineTo(x + s * 0.022, y); c.lineTo(x, y + len); c.fill(); }
+function face(c, W, H, k, open, t) {
+  const R = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const s = H * (0.28 + k * 0.5), cx = W / 2 + (Math.random() - 0.5) * s * 0.1, cy = H * 0.5 + (Math.random() - 0.5) * s * 0.1 - k * s * 0.05, X = x => cx + x * s, Y = y => cy + y * s;
+  const oval = (x, y, rx, ry, fill, r) => { c.fillStyle = fill; c.beginPath(); c.ellipse(X(x), Y(y), rx * s, ry * s, r || 0, 0, 7); c.fill(); };
+  const line = (pts, col, w) => { c.strokeStyle = col; c.lineWidth = Math.max(0.6, w * s); c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); c.stroke(); };
+  for (let i = 0; i < 9; i++) line([[-0.5 + i * 0.125, 0.9], [-0.35 + i * 0.09 + Math.sin(t * 6 + i) * 0.02, 1.5]], '#2a0d0d', 0.05);
+  for (let i = 0; i < 22; i++) { const x0 = -0.6 + R(i) * 1.2; line([[x0, -0.95], [x0 + Math.sin(t * 4 + i) * 0.12, -1.25], [x0 * 1.5 + Math.sin(t * 3 + i * 2) * 0.2, -1.6]], '#050303', 0.018); }
+  const g = c.createRadialGradient(X(0), Y(-0.3), s * 0.1, X(0), Y(0), s * 1.25); g.addColorStop(0, '#e2d6c0'); g.addColorStop(0.55, '#8a7a68'); g.addColorStop(1, '#120a08'); oval(0, 0, 0.74, 1.18, g);
+  for (let i = 0; i < 90; i++) { const a = R(i) * 6.28, r = Math.sqrt(R(i + 99)) * 0.9; c.fillStyle = 'rgba(40,20,15,.35)'; c.fillRect(X(Math.cos(a) * r * 0.7), Y(Math.sin(a) * r * 1.1), s * 0.008, s * 0.008); }
+  for (let i = 0; i < 12; i++) { let x = -0.6 + R(i) * 1.2, y = -1 + R(i + 7) * 0.5; const p = [[x, y]]; for (let j = 0; j < 7; j++) { x += (R(i * 9 + j) - 0.5) * 0.2; y += 0.12 + R(i + j) * 0.05; p.push([x, y]); } line(p, i % 3 ? 'rgba(120,10,10,.7)' : '#1a0505', 0.007 + (i % 3) * 0.003); }
+  const bl = 0.5 + 0.5 * Math.sin(t * 22);
+  for (const e of [-1, 1]) { oval(e * 0.31, -0.34, 0.24, 0.31, '#000', e * 0.3); const gg = c.createRadialGradient(X(e * 0.29), Y(-0.32), 0, X(e * 0.29), Y(-0.32), s * (0.12 + bl * 0.04)); gg.addColorStop(0, '#fff'); gg.addColorStop(0.2, '#ff3a18'); gg.addColorStop(1, 'rgba(255,0,0,0)'); c.fillStyle = gg; c.fillRect(X(e * 0.29) - s * 0.2, Y(-0.32) - s * 0.2, s * 0.4, s * 0.4); oval(e * 0.29, -0.32, 0.012, 0.07, '#000'); }
+  for (let i = 0; i < 5; i++) { oval(-0.55 + i * 0.275, -0.75 + (i % 2) * 0.08, 0.035, 0.025, '#ff2a10'); oval(-0.55 + i * 0.275, -0.75 + (i % 2) * 0.08, 0.008, 0.02, '#000'); }
+  oval(-0.05, -0.02, 0.025, 0.09, '#100', 0.3); oval(0.06, -0.02, 0.025, 0.09, '#100', -0.3);
+  const m = 0.14 + open * 0.5, my = 0.52 + open * 0.08; oval(0, my, 0.4, m, '#060000');
+  const gt = c.createRadialGradient(X(0), Y(my), 0, X(0), Y(my), s * 0.4); gt.addColorStop(0, '#5a0008'); gt.addColorStop(1, '#000'); c.fillStyle = gt; c.beginPath(); c.ellipse(X(0), Y(my), 0.3 * s, m * 0.7 * s, 0, 0, 7); c.fill();
+  for (let row = 0; row < 3; row++) for (let i = -8 + row; i <= 8 - row; i++) for (const d of [-1, 1]) { const q = Math.sqrt(Math.max(0, 1 - (i / 9) ** 2)), x = X(i * 0.045), y = Y(my + d * m * q), len = s * (0.06 + R(i + row * 30 + d * 5) * 0.12) * (1 - row * 0.2) * -d; c.fillStyle = row % 2 ? '#b8aa80' : '#d6c9a0'; c.beginPath(); c.moveTo(x - s * 0.018, y); c.lineTo(x + s * 0.018, y); c.lineTo(x + (R(i) - 0.5) * s * 0.01, y + len); c.fill(); }
+  for (let i = 0; i < 6; i++) line([[-0.3 + i * 0.12, my + m], [-0.3 + i * 0.12 + Math.sin(t * 5 + i) * 0.02, my + m + 0.2 + (i % 3) * 0.12 + open * 0.1]], 'rgba(170,200,170,.5)', 0.01);
+  for (let i = 0; i < 7; i++) line([[-0.45, my - 0.05 + i * 0.025], [-0.35, my - 0.02 + i * 0.025]], '#150505', 0.01);
 }
 function screamer(ms, vol) {
   if (scrOn) return; scrOn = true;
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:95;background:#000'; cv.width = 640; cv.height = 360; document.body.appendChild(cv);
-  const c = cv.getContext('2d'), t0 = performance.now(); shriek(ms / 1000, vol); if (navigator.vibrate) navigator.vibrate([200, 50, Math.min(600, ms)]);
+  const c = cv.getContext('2d'), t0 = performance.now(); shriek(ms / 1000, vol); if (navigator.vibrate) navigator.vibrate([200, 50, Math.min(700, ms)]);
   const step = () => {
-    const k = (performance.now() - t0) / ms; if (k >= 1) { cv.remove(); scrOn = false; return; }
-    c.fillStyle = Math.random() < 0.1 ? '#300' : '#000'; c.fillRect(0, 0, 640, 360); face(c, 640, 360, Math.min(1, k * 4), 0.6 + Math.random() * 0.4);
-    for (let i = 0; i < 12; i++) { const y = Math.random() * 360; c.drawImage(cv, 0, y, 640, 6, (Math.random() - 0.5) * 40, y, 640, 6); }
+    const el = performance.now() - t0, k = el / ms; if (k >= 1) { cv.remove(); scrOn = false; return; }
+    const t = el / 1000; c.fillStyle = '#000'; c.fillRect(0, 0, 640, 360);
+    if (k < 0.1) { const gg = c.createRadialGradient(320, 150, 0, 320, 150, 60 + k * 600); gg.addColorStop(0, `rgba(255,40,20,${Math.min(1, k * 14)})`); gg.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gg; c.fillRect(0, 0, 640, 360); }
+    else {
+      const lunge = 1 - Math.pow(1 - Math.min(1, (k - 0.1) / 0.18), 3); face(c, 640, 360, lunge, 0.55 + 0.45 * Math.abs(Math.sin(t * 17)), t);
+      c.globalCompositeOperation = 'screen'; c.globalAlpha = 0.28; c.drawImage(cv, 5 * (1 - lunge) + 3, 0); c.globalAlpha = 0.18; c.drawImage(cv, -4, 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.12})`; c.fillRect(Math.random() * 640, Math.random() * 360, 2, 2); }
+      for (let i = 0; i < 3; i++) { c.strokeStyle = 'rgba(200,0,0,.5)'; c.lineWidth = 1 + Math.random() * 2; c.beginPath(); c.moveTo(Math.random() * 640, 0); c.lineTo(Math.random() * 640, 360); c.stroke(); }
+      const sl = Math.random() * 360 | 0; c.drawImage(cv, 0, sl, 640, 12, (Math.random() - 0.5) * 60, sl, 640, 12);
+    }
+    if (Math.sin(t * 60) > 0.85) { c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(0, 0, 640, 360); }
+    const v = c.createRadialGradient(320, 180, 80, 320, 180, 380); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(80,0,0,${0.7 + 0.2 * Math.sin(t * 12)})`); c.fillStyle = v; c.fillRect(0, 0, 640, 360);
+    if (k > 0.88) { c.fillStyle = `rgba(0,0,0,${(k - 0.88) / 0.12})`; c.fillRect(0, 0, 640, 360); }
     requestAnimationFrame(step);
   };
   step();
@@ -1107,7 +1125,7 @@ function installTick(tick) { GFX.tick = function (dt, tt, gh, e) {
   if (wasNight === true && e.night === false) {
     if (Q.got >= need()) { const bonus = 20 + Q.day * 10; save.credits += bonus; Q.day++; Q.fails = 0; toast('Квота сдана. Премия +◈' + bonus + '. День ' + Q.day, 5000); }
     else if (++Q.fails >= 3) { save.credits = 0; Q.day = 1; Q.fails = 0; toast('Три провала. Центр обнулил счёт. Квота с начала.', 6000); }
-    else { save.credits = Math.floor(save.credits / 2); toast('Квота провалена (' + Q.fails + '/3). Списана половина кредитов.', 6000); }
+    else { save.credits = Math.floor(save.credits / 2); toast('Квота провалена (' + Q.fails + '/3). Списана половина монет.', 6000); }
     Q.got = 0; used.clear(); persist();
   }
   wasNight = e.night; last = save.credits;
@@ -1125,20 +1143,30 @@ installNear(EXTRA.near); installTick(GFX.tick);
 // кампания: титульный экран, главы, финалы, ambient-звуки, реплики монстра
 (function () {
 const STORY = [
-  'Первая ночь позади. В журнале на столе есть запись, сделанная чужой рукой.',
-  'Оператор писал: сигналы приходят с севера, из-под земли. Я нашёл вход в архив.',
-  'Третья ночь. В эфире повторяется один и тот же голос. Он знает твоё имя.',
-  'Голос говорит: я не ушёл. Я слушал. Теперь слушай ты.',
-  'Ты находишь последнюю страницу дневника. Почерк обрывается на середине слова.',
-  'Он не уходил. Он слишком долго слушал, и сигнал занял его место.',
-  'Центр приказывает: добраться до бункера-архива и передать финальный сигнал.',
-  'Что бы ни ждало внизу, оно ждало оператора. Оно ждало тебя.',
-  'Архив открыт. В центре зала гудит передатчик. Один рычаг. Два решения.',
-  'Ты передаёшь сигнал. Эфир кричит, и лес замолкает. Впервые за много ночей.',
-  'На рассвете генератор гаснет. Центр больше не выходит на связь. Ты тоже.',
-  'Ты стираешь архив. Голос просит остановиться. Потом просит прощения.',
-  'Рассвет встречает тишина. Кто-то стоит у кромки леса и просто смотрит, как ты уходишь.',
-  'Дневник закрыт. Никто больше не станет оператором.'
+  'День второй. Ты оператор станции Эхо-семь. Прежний оператор, Ковалёв, пропал месяц назад. Центр ждёт сигналов и ответа, где он.',
+  'На столе лежит его дневник. Страницы разбросаны по зданиям в лесу. Собери их: там записан путь к источнику сигнала.',
+  'День третий. В эфире звучит голос Ковалёва. Он говорит, что сигнал идёт из бункера-архива под лесом.',
+  'Голос просит не искать его. Но в дневнике сказано: код от бункера записан на страницах. Нужно найти минимум четыре.',
+  'День четвёртый. Ты читаешь последние страницы. Ковалёв нашёл передатчик в бункере и слушал его всю ночь.',
+  'Сигнал не отпустил его. Ковалёв остался в лесу, и то, что бродит вокруг станции, говорит его голосом.',
+  'День пятый. Центр приказывает: добраться до бункера, включить рубильник и передать сигнал дальше или уничтожить архив.',
+  'Собери четыре страницы, открой бункер. Решение за тобой.',
+  'Бункер открыт. В центре зала гудит передатчик. Передать сигнал значит заглушить лес. Стереть архив значит освободить того, кто остался.',
+  'Ты передаёшь сигнал. Эфир кричит и затихает. Лес замолкает, но Ковалёв остаётся внутри передатчика навсегда.',
+  'Центр получил запись. Тебя награждают и отзывают со станции. Но по ночам в эфире слышен тихий голос.',
+  'Ты стираешь архив. Голос просит остановиться, потом благодарит. Передатчик гаснет, и лес наконец отпускает Ковалёва.',
+  'На рассвете у кромки леса стоит человек. Он просто кивает тебе и уходит в туман.',
+  'Станция закрыта. Дневник Ковалёва закончен. Никто больше не станет оператором.'
+];
+const DIARY = [
+  'Запись первая. Приборы показывают странное: давление падает каждый раз, когда в эфире появляется новый сигнал.',
+  'Запись вторая. Лесник ушёл ещё до меня. В сейфе нашёл схему: под лесом бункер, вход через архив.',
+  'Запись третья. Насосы гудят на частоте сигнала. Я начал слышать его даже без радио.',
+  'Запись четвёртая. Не сплю шестые сутки. Голос в наушниках повторяет мои мысли раньше меня.',
+  'Запись пятая. Код от бункера собран из этих записей. Не доверяй никому, кто назовёт тебя по имени.',
+  'Запись шестая. Я пытался уехать. Двигатель не заводится. Что-то держит меня здесь.',
+  'Запись седьмая. Я спустился в бункер. Передатчик не принимает, он говорит. И он говорит моим голосом.',
+  'Запись восьмая. Если читаешь это, значит я не вернулся. Передай сигнал дальше или сотри архив. Только не слушай его слишком долго.'
 ];
 const camp = () => save.camp || (save.camp = { ch: 0, end: null, pro: false });
 const el = (tag, css, par, txt) => { const e = document.createElement(tag); e.style.cssText = css; if (txt) e.textContent = txt; par.appendChild(e); return e; };
@@ -1183,7 +1211,7 @@ function cine(list, done) {
 const seq = (idx, opts, pre) => idx.map((s, k) => ({ v: pre ? pre + s : 'st' + s, t: pre ? STORY[s] : STORY[s], o: opts[k] }));
 const PRO = [0, 1, 2, 3, 4].map(k => ({ v: 'intro' + k, t: window.INTRO[k], o: [{ tower: 1, moon: 1 }, { cabin: 1, rain: 1 }, { book: 1 }, { cabin: 1, flicker: 1 }, { cabin: 1, eyes: 1, rain: 1 }][k] }));
 const CH = [null, seq([0, 1], [{ book: 1, rain: 1 }, { bunker: 1, trees: false }]), seq([2, 3], [{ tower: 1, glitch: 1, pulse: 2 }, { eyes: 1, glitch: 1, cabin: 1 }]), seq([4, 5], [{ book: 1, flicker: 1 }, { fig: 1, moon: 1, rain: 1 }]), seq([6, 7], [{ tower: 1, wave: 1, pulse: 2 }, { bunker: 1, glitch: 1 }])];
-const OBJ = ['Сдай квоту дня и лови сигналы.', 'Осмотри здания: оператор оставил записи.', 'Голос в эфире зовёт. Держи свет включённым.', 'Сдай квоту. Скоро откроется бункер.', 'Дойди до БУНКЕРА-АРХИВА, включи рубильник и передай финальный сигнал.'];
+const OBJ = ['Сдай квоту дня, лови сигналы и ищи здания в лесу.', 'Ищи страницы дневника в зданиях: нужно минимум 4.', 'Ищи страницы дневника. Держи свет включённым ночью.', 'Доищи страницы дневника и сдай квоту. Скоро откроется бункер.', 'Найди 4 страницы, включи рубильник в БУНКЕРЕ-АРХИВЕ и передай сигнал.'];
 const ENDA = seq([9, 10], [{ tower: 1, wave: 1, pulse: 3, rain: 1 }, { dawn: 0.9, cabin: 1, lit: false }]), ENDB = seq([11, 12, 13], [{ bunker: 1, glitch: 1 }, { dawn: 0.85, fig: 1 }, { dawn: 1, book: 1 }]);
 function credits(e) {
   const o = el('div', 'position:fixed;inset:0;z-index:93;background:#000;color:#cfe;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:20px monospace', o2()), b = o.firstChild; o.textContent = ''; el('div', 'font-size:44px;letter-spacing:8px', o, 'КОНЕЦ'); el('div', '', o, e === 'A' ? 'Концовка: «Тишина в эфире»' : 'Концовка: «Закрытый дневник»'); el('div', 'font-size:14px;opacity:.7', o, 'Спасибо, что дослушали до конца.');
@@ -1203,17 +1231,31 @@ const thump = v => { tone(60, 40, 0.18, 0.5 * v); setTimeout(() => tone(52, 36, 
 function shriek2() { tone(90, 50, 2.5, 0.12, 'sine', 3); }
 const SFX = [() => hiss(200, 900, 3.2, 0.12), () => tone(80, 55, 1.6, 0.08, 'sawtooth', 7), () => tone(380, 210, 3, 0.05, 'sine', 5), () => { [880, 1180, 660].forEach((f, i) => setTimeout(() => tone(f, f, 0.12, 0.05, 'square'), i * 160)); }, () => { tone(140, 90, 0.4, 0.12, 'square'); hiss(1500, 300, 0.4, 0.1); }, () => hiss(3000, 6000, 1.6, 0.05), () => { for (let i = 0; i < 3; i++) setTimeout(() => tone(150, 70, 0.1, 0.15, 'triangle'), i * 420); }];
 // ---------- интеграция ----------
-let hud, amb = 25, mc = 12, hb = 0;
+let sc = 40, hud, amb = 25, mc = 12, hb = 0;
 const tk = GFX.tick; GFX.tick = function (dt, tt, gh, e) {
-  tk.apply(this, arguments); if (!started || cineOn) return;
+  tk.apply(this, arguments); if (!started || cineOn) return; sc -= dt;
   if (!hud) hud = el('div', 'position:fixed;top:4px;left:8px;z-index:5;pointer-events:none;color:#9fd;font:11px monospace;max-width:38%;text-shadow:0 0 3px #000', document.body);
   const C = camp(), day = (save.quota && save.quota.day) || 1;
   if (day - 1 > C.ch && C.ch < 4) chapter(Math.min(4, C.ch + 1));
-  hud.textContent = C.end ? '' : 'ЦЕЛЬ: ' + OBJ[C.ch];
-  if ((amb -= dt) <= 0) { amb = rnd2(18, 45); if (e.night) SFX[Math.random() * SFX.length | 0](); }
+  hud.textContent = C.end ? '' : 'ЦЕЛЬ: ' + OBJ[C.ch] + (C.ch >= 1 ? '\nСтраницы дневника: ' + (C.pages || []).length + '/8' : '');
+  if ((amb -= dt) <= 0) { amb = rnd2(18, 45); sc -= amb < 0 ? 0 : 0; if (e.night) { if (Math.random() < 0.3 && sc <= 0) { scream(rnd2(0.4, 1)); sc = 100; } else SFX[Math.random() * SFX.length | 0](); } }
 };
+function readPage(n) {
+  const C = camp(); C.pages = C.pages || []; if (!C.pages.includes(n)) C.pages.push(n); persist();
+  const o = el('div', 'position:fixed;inset:0;z-index:70;background:#000c;display:flex;align-items:center;justify-content:center', document.body), p = el('div', 'max-width:80%;padding:22px 26px;background:#cbbf9a;color:#2a1c10;font:17px Georgia,serif;transform:rotate(-1.2deg);box-shadow:0 0 30px #000;line-height:1.5', o); el('div', 'font:12px monospace;opacity:.6;margin-bottom:8px', p, 'ДНЕВНИК КОВАЛЁВА · страница ' + (n + 1) + ' · найдено ' + C.pages.length + '/8');
+  const tx = el('div', '', p); let i = 0; const ty = () => { if (!o.isConnected) return; tx.textContent = DIARY[n].slice(0, ++i); if (i < DIARY[n].length) setTimeout(ty, 28); }; ty();
+  const au = new Audio('voice/dp' + n + '.mp3'); au.play().catch(() => {}); const bt = el('button', 'display:block;margin:14px auto 0', p, 'ЗАКРЫТЬ'); bt.className = 'pbtn small'; bt.onclick = () => { au.pause(); o.remove(); };
+}
+function scream(v) {
+  const a = A(), t = a.currentTime, out = a.createGain(), pn = a.createStereoPanner ? a.createStereoPanner() : null; out.gain.value = 0.25 * v; if (pn) { pn.pan.value = Math.random() * 2 - 1; out.connect(pn).connect(a.destination); } else out.connect(a.destination);
+  const dur = 2.6, ws = a.createWaveShaper(); ws.curve = new Float32Array(256).map((_, i) => Math.tanh((i / 128 - 1) * 4)); ws.connect(out);
+  const fl = [800, 1600, 2900].map((fq, i) => { const b = a.createBiquadFilter(), gn = a.createGain(); b.type = 'bandpass'; b.frequency.value = fq; b.Q.value = 6; gn.gain.value = [1, 0.6, 0.3][i]; b.connect(gn).connect(ws); return b; });
+  for (const m of [1, 1.5, 0.5]) { const o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(), gn = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(380 * m, t); o.frequency.linearRampToValueAtTime(980 * m, t + 0.5); o.frequency.linearRampToValueAtTime(700 * m, t + 1.4); o.frequency.linearRampToValueAtTime(1150 * m, t + 1.9); o.frequency.exponentialRampToValueAtTime(200 * m, t + dur); l.frequency.value = 9; lg.gain.value = 40 * m; l.connect(lg).connect(o.frequency); gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.5, t + 0.12); gn.gain.setValueAtTime(0.5, t + 1.9); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(gn); fl.forEach(b => gn.connect(b)); o.start(t); l.start(t); o.stop(t + dur); l.stop(t + dur); }
+  setTimeout(() => hiss(300, 1200, 1.2, 0.18 * v), 1700); for (let i = 0; i < 5; i++) setTimeout(() => hiss(150, 600, 0.15, 0.22 * v), 1900 + i * 170);
+}
 const n0 = EXTRA.near; EXTRA.near = p => {
-  if (camp().ch >= 4 && !camp().end) { const b = BLD.built.find(x => x.name === 'БУНКЕР-АРХИВ'); if (b && b.on && Math.hypot(p.x - b.pc.x, p.z - b.pc.z) < 1.4) return { label: () => 'ПЕРЕДАТЬ ПОСЛЕДНИЙ СИГНАЛ', use: finale }; }
+  for (const b of BLD.built) if (Math.hypot(p.x - b.diary.x, p.z - b.diary.z) < 1.2 && !(camp().pages || []).includes(b.n)) return { label: () => 'прочитать страницу дневника', use: () => readPage(b.n) };
+  if (camp().ch >= 4 && !camp().end) { const b = BLD.built.find(x => x.name === 'БУНКЕР-АРХИВ'); if (b && b.on && Math.hypot(p.x - b.pc.x, p.z - b.pc.z) < 1.4) return { label: () => 'ПЕРЕДАТЬ ПОСЛЕДНИЙ СИГНАЛ', use: () => (camp().pages || []).length >= 4 ? finale() : toast('Нет кода доступа: найди страницы дневника (' + (camp().pages || []).length + '/4)', 4000) }; }
   return n0 ? n0(p) : null;
 };
 const u1 = updateEntity; updateEntity = function (dt, m, s) {
@@ -1233,6 +1275,125 @@ const b1 = el('button', 'margin:0 8px', bx, 'НОВАЯ ИГРА'); b1.className
 if (camp().pro) { const b2 = el('button', 'margin:0 8px', bx, 'ПРОДОЛЖИТЬ'); b2.className = 'pbtn'; b2.onclick = () => go(false); }
 if (camp().end) el('div', 'color:#6a9;font:12px monospace;margin-top:8px', bx, 'Пройдено: концовка ' + camp().end);
 })();
+
+// ---------- интернет-магазин и дрон-доставка ----------
+const PAD = { x: -2.5, z: 8.2 }, DRONE_NOISE = [22, 16];
+const GOODS = [
+  { k: 'cell', n: 'Батарея для фонаря', d: 'Полный заряд фонаря', price: 25, use: () => { battery = maxBatt(); toast('🔋 Фонарь заряжен'); } },
+  { k: 'tea', n: 'Термос с чаем', d: 'Силы восстановлены, страх отпускает', price: 20, use: () => { stamina = maxStam(); fear = 0; fearBoost = 0; toast('☕ Силы восстановлены'); } },
+  { k: 'boost', n: 'Антенный бустер', d: '+2 сигнала в эфир', price: 30, use: () => { for (let i = 0; i < 2; i++) if (sigs.length < 4) addSig(); toast('📡 Новые сигналы в эфире'); } },
+  { k: 'fix', n: 'Ремкомплект двери', d: 'Чинит дверь и восстанавливает прочность', price: 30, use: () => { if (door.state === 'broken') setDoorState('closed'); door.hp = doorMaxHP(); toast('🔧 Дверь починена'); } }
+];
+const nodeOf = k => { for (const b of TREE) for (const n of b.nodes) if (n.k === k) return n; return null; };
+const itemOf = p => p.kind === 'up' ? nodeOf(p.k) : GOODS.find(g => g.k === p.k);
+const pend = k => save.orders.some(o => o.kind === 'up' && o.k === k) || save.parcels.some(o => o.kind === 'up' && o.k === k);
+const mmss = s => { const r = Math.max(0, Math.ceil(s)); return Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0'); };
+function ordHtml() {
+  const o = save.orders, p = save.parcels; if (!o.length && !p.length) return 'Заказов нет. Дрон доставит покупку на площадку у дома.';
+  return o.map(x => '📦 ' + itemOf(x).n + ' — ' + (x.fly ? 'дрон над двором' : 'прибытие ≈ ' + mmss(x.eta + 12))).concat(p.length ? ['✔ Ждут у дома: ' + p.length] : []).join('<br>');
+}
+function placeOrder(kind, k, price) {
+  if (save.orders.length + save.parcels.length >= 6) { toast('Слишком много заказов. Забери посылки у дома.'); return; }
+  if (kind === 'up') { const n = nodeOf(k); if (!n || pend(k) || upl(k) >= n.max) return; }
+  if (save.credits < price) { toast('Не хватает монет'); return; }
+  save.credits -= price; save.orders.push({ id: ++save.ordN, kind, k, eta: Math.max(12, (kind === 'up' ? 75 : 45) - 15 * upl('dspeed')) });
+  persist(); beep(700, 0.15, 0.1); renderAll(); toast('🛒 Заказ принят. Дрон доставит покупку к дому.', 3500);
+}
+for (const o of save.orders) o.fly = false;
+
+// модели
+const dM = (c, e) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.6, emissive: e || 0 });
+function makeParcel(kind) {
+  const g = new THREE.Group(), box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ color: kind === 'up' ? 0x3a5a7a : 0x9b7b4a, roughness: 0.85 }));
+  box.position.y = 0.2; box.castShadow = true; g.add(box);
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: 0x222222 })); tape.position.y = 0.41; g.add(tape);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0x44ffaa })); led.position.set(0.18, 0.45, 0.18); g.add(led); g.userData.led = led;
+  return g;
+}
+const drone = { g: new THREE.Group(), ph: null, t: 0, ord: null, dir: { x: 1, z: 0 }, snd: 0 };
+{
+  const g = drone.g, rot = [];
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.18, 0.7), dM(0x2a2e33)); body.castShadow = true; g.add(body);
+  for (const a of [Math.PI / 4, -Math.PI / 4]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.09), dM(0x15181b)); arm.rotation.y = a; g.add(arm); }
+  for (const [x, z] of [[0.6, 0.6], [-0.6, 0.6], [0.6, -0.6], [-0.6, -0.6]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.012, 16), new THREE.MeshBasicMaterial({ color: 0x889999, transparent: true, opacity: 0.35, depthWrite: false })); r.position.set(x, 0.1, z); g.add(r); rot.push(r); }
+  const lr = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2222 })); lr.position.set(0, 0, 0.38); g.add(lr);
+  const lg = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0x22ff66 })); lg.position.set(0, 0, -0.38); g.add(lg);
+  const hang = new THREE.Group(), cab = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.4, 4), dM(0x111111)); cab.position.y = -0.7; hang.add(cab);
+  const pk = makeParcel('up'); pk.position.y = -1.8; hang.add(pk); g.add(hang);
+  Object.assign(drone, { rot, lr, lg, hang, pk }); g.visible = false; scene.add(g);
+}
+const pad = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.15, 28), new THREE.MeshBasicMaterial({ color: 0x2288ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+pad.rotation.x = -Math.PI / 2; pad.position.set(PAD.x, GFX.ground(PAD.x, PAD.z) + 0.04, PAD.z); scene.add(pad);
+
+// посылки на земле
+const pmesh = []; let pSig = '';
+const POFF = [[0, 0], [0.75, 0.2], [-0.75, 0.2], [0.3, -0.75], [-0.3, -0.75], [1.25, -0.5]];
+function addPMesh(p, i, fallY) {
+  const g = makeParcel(p.kind), o = POFF[i % 6], x = PAD.x + o[0], z = PAD.z + o[1], gy = GFX.ground(x, z);
+  g.position.set(x, fallY === undefined ? gy : fallY, z); g.rotation.y = i * 0.7; scene.add(g);
+  const it = itemOf(p); pmesh.push({ id: p.id, g, x, z, gy, name: it ? it.n : 'посылка', fall: fallY !== undefined, vy: 0 });
+}
+function syncParcels() {
+  const sg = save.parcels.map(p => p.id).join(','); if (sg === pSig) return; pSig = sg;
+  for (const m of pmesh.splice(0)) scene.remove(m.g);
+  save.parcels.forEach((p, i) => addPMesh(p, i));
+}
+function nearParcel() { let b = null, bd = 2.4; for (const m of pmesh) { if (m.fall) continue; const d = Math.hypot(P.x - m.x, P.z - m.z); if (d < bd) { bd = d; b = m; } } return b; }
+function openParcel(m) {
+  if (hid || dead) return; const i = save.parcels.findIndex(p => p.id === m.id); if (i < 0) return; const p = save.parcels.splice(i, 1)[0], it = itemOf(p);
+  if (p.kind === 'up') { save.up[p.k] = upl(p.k) + 1; applyUpgrades(); toast('🔧 Установлено: ' + it.n + ' ур. ' + upl(p.k) + '. ' + it.d, 4500); } else it.use();
+  persist(); beep(700, 0.15, 0.1); noiseEvent(P.x, P.z, 6);
+}
+
+// полёт дрона
+function dispatch(o) {
+  const a = rnd(0, 6.283), gy = GFX.ground(PAD.x, PAD.z); o.fly = true; drone.ord = o; drone.dir = { x: Math.cos(a), z: Math.sin(a) }; drone.ph = 'in'; drone.t = 0;
+  drone.g.position.set(PAD.x + drone.dir.x * 140, gy + 45, PAD.z + drone.dir.z * 140); drone.g.visible = true; drone.hang.visible = true;
+  drone.hang.remove(drone.pk); drone.pk = makeParcel(o.kind); drone.pk.position.y = -1.8; drone.hang.add(drone.pk);
+}
+function droneStep(dt) {
+  if (!started) return;
+  let tick = false;
+  for (const o of save.orders) if (!o.fly && o.eta > 0) { o.eta -= dt; tick = true; }
+  if (tick) { drone.sv = (drone.sv || 0) - dt; if (drone.sv <= 0) { drone.sv = 5; persist(); } }
+  if (!drone.ph) { const o = save.orders.find(x => !x.fly && x.eta <= 0); if (o) dispatch(o); }
+  syncParcels();
+  for (const m of pmesh) {
+    if (m.fall) { m.vy -= 9 * dt; m.g.position.y += m.vy * dt; if (m.g.position.y <= m.gy) { m.g.position.y = m.gy; m.fall = false; noiseBurst(110, 1, 'lowpass', 0.3, 0.7, panOf(m.x - P.x, m.z - P.z)); noiseEvent(m.x, m.z, DRONE_NOISE[1]); } }
+    m.g.userData.led.visible = Math.sin(tt * 5 + m.id) > -0.2;
+  }
+  pad.material.opacity = 0.35 + 0.3 * Math.sin(tt * 2.2);
+  const g = drone.g; if (!drone.ph) return;
+  drone.t += dt; const gy = GFX.ground(PAD.x, PAD.z);
+  for (const r of drone.rot) r.rotation.y += dt * 60;
+  drone.lr.visible = Math.sin(tt * 6) > 0; drone.lg.visible = Math.sin(tt * 6 + 3) > 0;
+  const ph = drone.ph;
+  if (ph === 'in') {
+    const dx = PAD.x - g.position.x, dz = PAD.z - g.position.z, dy = gy + 7 - g.position.y, d = Math.hypot(dx, dy, dz), k = Math.min(1, 16 * dt / d);
+    g.position.x += dx * k; g.position.y += dy * k; g.position.z += dz * k; g.rotation.y = Math.atan2(dx, dz); g.rotation.x = 0.12;
+    if (d < 0.8) { drone.ph = 'lower'; drone.t = 0; noiseEvent(PAD.x, PAD.z, DRONE_NOISE[0]); }
+  } else if (ph === 'lower') {
+    g.rotation.x *= 0.9; g.position.y = Math.max(gy + 3.1, g.position.y - 2.4 * dt); if (g.position.y <= gy + 3.1) { drone.ph = 'drop'; drone.t = 0; }
+  } else if (ph === 'drop') {
+    if (drone.t > 0.8) {
+      const o = drone.ord, p = { id: o.id, kind: o.kind, k: o.k }, i = save.parcels.length;
+      save.orders.splice(save.orders.indexOf(o), 1); save.parcels.push(p); drone.hang.visible = false; addPMesh(p, i, g.position.y - 1.8); pSig = save.parcels.map(x => x.id).join(',');
+      persist(); beep(880, 0.12, 0.1); setTimeout(() => beep(1100, 0.12, 0.1), 160); toast('🚁 Дрон доставил: ' + itemOf(p).n + '. Забери посылку у дома.', 4500);
+      drone.ph = 'out'; drone.t = 0;
+    }
+  } else if (ph === 'out') {
+    g.position.x += drone.dir.x * 14 * dt; g.position.z += drone.dir.z * 14 * dt; g.position.y += 6 * dt; g.rotation.y = Math.atan2(drone.dir.x, drone.dir.z); g.rotation.x = 0.15;
+    if (drone.t > 9) { g.visible = false; drone.ph = null; }
+  }
+  drone.snd -= dt; if (drone.snd <= 0 && g.visible) {
+    drone.snd = 0.1; const dd = Math.hypot(g.position.x - P.x, g.position.y - P.y, g.position.z - P.z), v = clamp(0.45 * (1 - dd / 110), 0, 0.45) * (insideCab(P.x, P.z) ? 0.5 : 1);
+    if (v > 0.01) { noiseBurst(240 + 30 * Math.sin(tt * 40), 3, 'bandpass', 0.12, v, panOf(g.position.x - P.x, g.position.z - P.z)); beep(120, 0.1, v * 0.35); }
+  }
+}
+let ordT = 0;
+const _update = update;
+update = function (dt) { _update(dt); droneStep(dt); ordT -= dt; if (ordT <= 0) { ordT = 0.5; if (termOpen && view === 'shop') { const ob = $('ordBox'); if (ob) ob.innerHTML = ordHtml(); } } };
+Object.assign(window.__sv, { order: placeOrder, drone, pmesh, orders: () => save.orders, parcels: () => save.parcels, openParcel, nearParcel, PAD });
 
 applyUpgrades(); setDoorState('open');
 resize();

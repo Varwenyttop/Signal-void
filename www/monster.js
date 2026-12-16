@@ -29,6 +29,11 @@ GFX.makeEntity = function () {
   for (const k of [-1, 1]) for (let i = 0; i < 4; i++) { const o = add(u.head, cone, skin, k * (0.08 + i * 0.055), 0.3 + i * 0.07, -0.02, 0.022 - i * 0.003, 0.17, 0.022 - i * 0.003); o.rotation.z = -k * (i % 2 ? 1.4 : 0.5); }
   for (let i = 0; i < 14; i++) { const o = add(u.head, cone, skin, Math.sin(i * 2.4) * 0.14, -0.08, Math.cos(i * 2.4) * 0.09, 0.004, 0.25 + (i % 4) * 0.08, 0.004); o.rotation.x = Math.PI; }
   for (let i = 0; i < 9; i++) add(u.head, ball, hole, Math.sin(i * 5) * 0.08, 0.2 + (i % 3) * 0.025, 0.3, 0.003, 0.02, 0.003);
+  // длинные паучьи руки, лохмотья, клыки, красный свет глаз
+  u.sarm = []; for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * 0.17, 0.62, -0.02); u.tor.add(a); add(a, cone, skin, 0, -0.2, 0, 0.03, 0.4, 0.03); const f = new THREE.Group(); f.position.y = -0.4; a.add(f); add(f, cone, skin, 0, -0.2, 0, 0.022, 0.4, 0.022); for (let c = 0; c < 4; c++) { const o = add(f, cone, pale, (c - 1.5) * 0.02, -0.46, 0, 0.007, 0.12, 0.007); o.rotation.z = (c - 1.5) * 0.25; } u.sarm.push([a, f]); }
+  u.rags = []; for (let i = 0; i < 7; i++) { const r = add(u.tor, new THREE.BoxGeometry(1, 1, 1), std(0x1a1512, 0.95), (i - 3) * 0.045, 0.22, 0.13, 0.03, 0.34 + (i % 3) * 0.1, 0.004); r.geometry.translate(0, -0.5, 0); u.rags.push(r); }
+  for (let i = -5; i <= 5; i++) { const o = add(u.head, cone, pale, i * 0.016, 0.035, 0.33, 0.005, 0.045 + (i & 1) * 0.02, 0.005); o.rotation.x = Math.PI; }
+  u.hl = new THREE.PointLight(0xff2010, 0.4, 6); u.hl.position.set(0, 0.12, 0.4); u.head.add(u.hl);
   u.head.scale.setScalar(1.6);
   u.sp = { t: 0, z: 0, x: 0, rage: 0 };
   return g;
@@ -47,6 +52,9 @@ GFX.entityAnim = function (g, phase, tt, mood, seen, moving, crouch) {
   u.tor.position.x = Math.sin(tt * 51) * 0.012 * sp.rage;
   u.xeyes.forEach((e, i) => { e.visible = sp.rage > 0.25 && Math.sin(tt * 3 + i * 2.1) > -0.8; });
   u.tend.forEach((c, t) => c.forEach((j, i) => { j.rotation.y = Math.sin(tt * (2 + sp.rage * 4) - i * 0.8 + t * 1.7) * 0.28 + (i ? 0 : (t % 2 ? -0.7 : 0.7)); j.rotation.x = Math.cos(tt * 1.6 - i * 0.6 + t) * 0.22 + (i ? -0.04 : 0.5); }));
+  u.sarm.forEach((a, i) => { a[0].rotation.x = Math.sin(tt * 1.7 + i * 2) * 0.4 - 0.5 + sp.rage * 0.9 * Math.sin(tt * 25 + i); a[0].rotation.z = (i ? -1 : 1) * (0.3 + sp.rage * 0.5); a[1].rotation.x = Math.cos(tt * 2.1 + i) * 0.5 + 0.6; });
+  u.rags.forEach((r, i) => { r.rotation.z = Math.sin(tt * 2 + i) * 0.2; r.rotation.x = 0.15 + Math.sin(tt * 1.3 + i * 2) * 0.1; });
+  u.hl.intensity = 0.4 + sp.rage * 1.4 + Math.sin(tt * 30) * 0.12 * sp.rage;
   const a = u.smoke.geometry.attributes.position;
   for (let i = 0; i < a.count; i++) { const k = (tt * 0.35 + i * 0.0111 * 7) % 1, q = i * 2.4 + tt * 0.6, r = 0.2 + k * 0.45; a.setXYZ(i, Math.cos(q) * r, 0.1 + ((i * 0.618) % 1) * 2.6 + k * 0.5, Math.sin(q) * r); }
   a.needsUpdate = true;
