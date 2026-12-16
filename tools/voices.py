@@ -10,6 +10,7 @@ fx = {'lore': 'highpass=f=300,lowpass=f=3200,aecho=0.8:0.6:40:0.25,volume=1.6',
       'mon': 'asetrate=22050*0.74,aresample=22050,atempo=1.08,aecho=0.8:0.8:90|170:0.5|0.3'}
 clips += [('intro%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'window.INTRO = ['))]
 clips += [('st%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'const STORY = ['))]
+clips += [('dp%d' % i, t, 'lore') for i, t in enumerate(texts(game, 'const DIARY = ['))]
 piper = sys.argv[1:] == ['piper']
 tmp = tempfile.mkdtemp()
 def model(name):
