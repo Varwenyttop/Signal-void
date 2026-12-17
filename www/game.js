@@ -15,7 +15,7 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x0c1528, 0.017);
-const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 600);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 GFX.init(renderer, scene, camera);
@@ -1268,7 +1268,7 @@ const SFX = [() => hiss(200, 900, 3.2, 0.12), () => tone(80, 55, 1.6, 0.08, 'saw
 let sc = 40, hud, amb = 25, mc = 12, hb = 0;
 const tk = GFX.tick; GFX.tick = function (dt, tt, gh, e) {
   tk.apply(this, arguments); if (!started || cineOn) return; sc -= dt;
-  if (!hud) hud = el('div', 'position:fixed;top:4px;left:8px;z-index:5;pointer-events:none;color:#9fd;font:11px monospace;max-width:38%;text-shadow:0 0 3px #000', document.body);
+  if (!hud) hud = el('div', 'position:fixed;top:4px;left:12px;z-index:5;pointer-events:none;color:#9fd;font:11px monospace;max-width:38%;text-shadow:0 0 3px #000', document.body);
   const C = camp(), day = (save.quota && save.quota.day) || 1;
   const pg = (C.pages || []).length, bun = BLD.built.find(x => x.name === 'БУНКЕР-АРХИВ'); C.acted = C.acted || [];
   for (const b of BLD.built) if (b.on && !C.acted.includes(b.n)) { C.acted.push(b.n); persist(); }
@@ -1561,11 +1561,19 @@ function wire(c, hostSide) {
   c.on('data', m => { if (hostSide) { if (m.t === 'hi') return; m.id = c.pid; } onMsg(m, c); });
   c.on('close', () => { if (hostSide) { MP.conns.delete(c.pid); delRemote(c.pid); relay({ t: 'leave', id: c.pid }); toast('Игрок ' + c.pid + ' вышел', 3000); } else if (MP.on) leave('Связь с хостом потеряна. Дальше ты играешь один.'); });
 }
-function hostStart(ui, tries) {
-  const code = String(100000 + Math.floor(Math.random() * 900000)); let done = false;
-  const peer = new Peer('svoid-' + code, window.MP_PEER_OPTS || {});
-  peer.on('open', () => { done = true; MP.peer = peer; MP.role = 'host'; MP.me = 1; MP.code = code; MP.on = true; MP.lastOn = BLD.built.map(b => !!b.on); MP.lastUsed = new Set(BLD.used); mpUi(); ui.hosted(code); });
-  peer.on('error', e => { if (!done && e.type === 'unavailable-id' && (tries || 0) < 5) { peer.destroy(); return hostStart(ui, (tries || 0) + 1); } if (!done) { ui.fail('Нет связи с сервером. Нужен интернет.'); } else toast('Сетевая ошибка: ' + e.type, 3000); });
+const MP_ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }, { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' }, { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }, { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }];
+const MP_SERVERS = window.MP_SERVERS || [{ host: '0.peerjs.com', port: 443, secure: true, path: '/', key: 'peerjs' }, {}];
+const peerOpts = i => Object.assign({ debug: 0, config: { iceServers: MP_ICE } }, MP_SERVERS[i] || {}, window.MP_PEER_OPTS || {});
+const NETMSG = e => 'Не удалось связаться с сервером комнат' + (e && e.type ? ' (' + e.type + ')' : '') + '. Попробуй ещё раз или смени сеть (Wi-Fi / мобильный интернет).';
+function hostStart(ui, tries, si) {
+  tries = tries || 0; si = si || 0;
+  const code = String(100000 + Math.floor(Math.random() * 900000)); let done = false, failed = false, to = null;
+  const peer = new Peer('svoid-' + code, peerOpts(si));
+  const fail = e => { if (done || failed) return; failed = true; clearTimeout(to); try { peer.destroy(); } catch (_) {} if (e && e.type === 'unavailable-id' && tries < 5) return hostStart(ui, tries + 1, si); if (si + 1 < MP_SERVERS.length) return hostStart(ui, 0, si + 1); ui.fail(NETMSG(e)); };
+  to = setTimeout(() => fail({ type: 'timeout' }), 12000);
+  peer.on('open', () => { if (failed) return; done = true; clearTimeout(to); MP.peer = peer; MP.role = 'host'; MP.me = 1; MP.code = code; MP.on = true; MP.lastOn = BLD.built.map(b => !!b.on); MP.lastUsed = new Set(BLD.used); mpUi(); ui.hosted(code); });
+  peer.on('error', e => { if (!done) fail(e); else toast('Сетевая ошибка: ' + e.type, 3000); });
+  peer.on('disconnected', () => { if (done && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (_) {} }, 1000); });
   peer.on('connection', c => {
     let id = 2; const used = new Set([...MP.conns.keys(), 1]); while (used.has(id) && id <= 4) id++;
     c.on('open', () => {
@@ -1578,22 +1586,32 @@ function hostStart(ui, tries) {
 }
 function joinStart(code, ui) {
   if (!/^\d{6}$/.test(code)) return ui.fail('Введи 6 цифр.');
-  let finished = false; const peer = new Peer(undefined, window.MP_PEER_OPTS || {});
-  const bad = txt => { if (finished) return; finished = true; try { peer.destroy(); } catch (e) {} ui.fail(txt); };
-  const to = setTimeout(() => bad('Не удалось подключиться. Проверь код и интернет.'), 15000);
-  peer.on('error', e => bad(e.type === 'peer-unavailable' ? 'Игры с таким кодом нет.' : 'Нет связи с сервером. Нужен интернет.'));
-  peer.on('open', () => {
-    const c = peer.connect('svoid-' + code, { reliable: true });
-    c.on('open', () => c.send({ t: 'hi' }));
-    c.on('data', m => {
-      if (m.t === 'full') return bad('В игре уже 4 игрока.');
-      if (m.t === 'welcome') {
-        if (finished) return; finished = true; clearTimeout(to); MP.peer = peer; MP.role = 'client'; MP.me = m.id; MP.code = code; MP.on = true; MP.conns.set(1, c); c.pid = 1;
-        applyWelcome(m.state); m.ids.forEach(addRemote); mpUi(); c.removeAllListeners('data'); wire(c, false); ui.joined(); return;
-      }
+  let finished = false, si = 0, peer = null, to = null, noPeer = false, lastErr = null;
+  const kill = () => { clearTimeout(to); try { peer && peer.destroy(); } catch (e) {} peer = null; };
+  const bad = txt => { if (finished) return; finished = true; kill(); ui.fail(txt); };
+  const next = () => { if (finished) return; kill(); if (++si < MP_SERVERS.length) attempt(); else bad(noPeer ? 'Игры с таким кодом нет.' : lastErr ? NETMSG(lastErr) : 'Не удалось подключиться. Проверь код.'); };
+  function attempt() {
+    to = setTimeout(next, 12000);
+    const p = peer = new Peer(undefined, peerOpts(si));
+    p.on('error', e => { if (finished || p !== peer) return; if (e.type === 'peer-unavailable') noPeer = true; else lastErr = e; next(); });
+    p.on('open', () => {
+      if (finished || p !== peer) return; clearTimeout(to);
+      to = setTimeout(() => bad('Не удалось соединиться с хостом. Возможно, сеть блокирует прямую связь: попробуй другую сеть.'), 20000);
+      const c = p.connect('svoid-' + code, { reliable: true });
+      c.on('open', () => c.send({ t: 'hi' }));
+      c.on('error', () => bad('Ошибка соединения с хостом.'));
+      c.on('data', m => {
+        if (m.t === 'full') return bad('В игре уже 4 игрока.');
+        if (m.t === 'welcome') {
+          if (finished) return; finished = true; clearTimeout(to); MP.peer = p; MP.role = 'client'; MP.me = m.id; MP.code = code; MP.on = true; MP.conns.set(1, c); c.pid = 1;
+          applyWelcome(m.state); m.ids.forEach(addRemote); mpUi(); c.removeAllListeners('data'); wire(c, false); ui.joined(); return;
+        }
+      });
+      c.on('close', () => bad('Хост закрыл игру.'));
     });
-    c.on('close', () => bad('Хост закрыл игру.'));
-  });
+    p.on('disconnected', () => { if (finished && MP.on && MP.peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (_) {} }, 1000); });
+  }
+  attempt();
 }
 function lobby(startFn) {
   if (MP.on) { toast('Уже в совместной игре. Код: ' + MP.code, 3000); }
