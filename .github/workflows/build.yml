@@ -49,10 +49,24 @@ jobs:
           mkdir -p ~/.android
           cp tools/signal-void-debug.keystore ~/.android/debug.keystore
           G=android/app/build.gradle
-          VC=$(( $(date +%s) / 60 ))
+          VC=$(date +%s)
           sed -i "s/versionCode [0-9]*/versionCode $VC/" $G
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" $G
-          grep -n "versionCode\|versionName" $G
+          cat >> $G <<'EOF2'
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile rootProject.file('../tools/signal-void-debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+          }
+          EOF2
+          grep -n "versionCode\|versionName\|applicationId" $G
+          echo "window.APP_VER='1.0.${{ github.run_number }}';" > www/version.js
 
       - name: Sync web assets
         run: npx cap sync android
@@ -63,7 +77,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Verify signature is the fixed key
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $AS verify --print-certs $APK | tee cert.txt
+          EXP=$(keytool -list -v -keystore tools/signal-void-debug.keystore -storepass android | grep 'SHA256:' | head -1 | sed 's/.*SHA256: //' | tr -d ':' | tr 'A-F' 'a-f')
+          GOT=$(grep 'SHA-256 digest' cert.txt | head -1 | sed 's/.*: //' | tr 'A-F' 'a-f')
+          echo "expected $EXP"; echo "got      $GOT"
+          test "$EXP" = "$GOT"
+          cp $APK signal-void-v1.0.${{ github.run_number }}.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: signal-void-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: signal-void-v1.0.${{ github.run_number }}.apk
