@@ -1329,6 +1329,7 @@ void main(){
   GFX.setFear = function (f) { postMat.uniforms.uFear.value = f; };
   GFX.setExposure = function (e) { postMat.uniforms.uExp.value = e; };
   GFX.setQuality(3);
+  GFX.TX = TX; GFX.std = std;
   if (GFX.beforeChunks) GFX.beforeChunks(scene);
   GFX.chunkStart(0, 5);
 };

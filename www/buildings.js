@@ -1,34 +1,82 @@
 // здания на карте и ежедневная квота
 (function () {
-const LIST = [ // название, угол, дальность, ширина, глубина, цвет, задание, награда
-  ['МЕТЕОСТАНЦИЯ', 0.4, 62, 7, 6, 0x7d8a8c, 'снять показания приборов', 45],
-  ['СТОРОЖКА', 1.9, 75, 6, 6, 0x6b4a2e, 'вскрыть сейф лесника', 55],
-  ['НАСОСНАЯ', 3.4, 85, 7, 7, 0x76513c, 'запустить насосы', 65],
-  ['МЕДПУНКТ', 5.0, 96, 8, 6, 0xb8b4a4, 'восстановить картотеку', 75],
-  ['СКЛАД', 1.1, 112, 10, 8, 0x55606a, 'провести опись груза', 90],
-  ['ГАРАЖ', 2.7, 124, 9, 8, 0x6e6250, 'разобрать двигатель', 100],
-  ['УЗЕЛ СВЯЗИ', 4.3, 140, 8, 8, 0x49584a, 'перенастроить антенну', 120],
-  ['БУНКЕР-АРХИВ', 5.8, 165, 9, 9, 0x4a4a4c, 'открыть архивный замок', 160]];
+const LIST = [ // название, угол, дальность, ширина, глубина, цвет, задание, награда, мини-игра
+  ['МЕТЕОСТАНЦИЯ', 0.4, 125, 7, 6, 0x7d8a8c, 'снять и запомнить показания приборов', 70, 'readings'],
+  ['СТОРОЖКА', 1.9, 185, 6, 6, 0x6b4a2e, 'вскрыть сейф лесника', 85, 'safe'],
+  ['НАСОСНАЯ', 3.4, 245, 7, 7, 0x76513c, 'выровнять давление в насосах', 100, 'valves'],
+  ['МЕДПУНКТ', 5.0, 300, 8, 6, 0xb8b4a4, 'восстановить картотеку', 115, 'cards'],
+  ['СКЛАД', 1.1, 360, 10, 8, 0x55606a, 'провести опись груза', 135, 'count'],
+  ['ГАРАЖ', 2.7, 420, 9, 8, 0x6e6250, 'обесточить зажигание', 150, 'wires'],
+  ['УЗЕЛ СВЯЗИ', 4.3, 480, 8, 8, 0x49584a, 'перенастроить антенну', 180, 'tune'],
+  ['БУНКЕР-АРХИВ', 5.8, 540, 9, 9, 0x4a4a4c, 'открыть архивный замок', 240, 'lock']];
 const built = [], used = new Set();
 const blocked0 = EXTRA.blocked;
 EXTRA.blocked = (x, z) => built.some(b => Math.hypot(x - b.x, z - b.z) < b.r + 3) || (blocked0 && blocked0(x, z));
 GFX.beforeChunks = function (scene) {
   const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
   const trim = M(0x2a2622), wood = M(0x5a3d26), metal = M(0x60666c), red = M(0x80261c), paper = M(0xc8c2a8), glow = new THREE.MeshBasicMaterial({ color: 0xffd080 }), scr = new THREE.MeshBasicMaterial({ color: 0x3cff90 });
-  LIST.forEach(([name, a, dist, w, d, color, task, pay], n) => {
+  LIST.forEach(([name, a, dist, w, d, color, task, pay, mini], n) => {
     let x, z, ok = false; const R0 = Math.hypot(w, d) / 2;
-    for (let k = 0; k < 120 && !ok; k++) { const an = a + (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.09, di = dist + (k % 7) * 4; x = Math.sin(an) * di; z = -Math.cos(an) * di; const h = [[0, 0], [5, 5], [-5, 5], [5, -5], [-5, -5]].map(o => GFX.ground(x + o[0], z + o[1])); ok = GFX.surface(x, z) !== 'water' && Math.min(...h) > -0.3 && Math.max(...h) - Math.min(...h) < 1.2 && Math.hypot(x, z) > 40 && built.every(o => Math.hypot(x - o.x, z - o.z) > o.rr + R0 + 12); }
+    for (let k = 0; k < 400 && !ok; k++) { const an = a + (k % 2 ? 1 : -1) * Math.floor((k % 200) / 2) * 0.06, di = (dist + (k % 9) * 7) * (k < 200 ? 1 : 0.7); x = Math.sin(an) * di; z = -Math.cos(an) * di; const h = [[0, 0], [5, 5], [-5, 5], [5, -5], [-5, -5]].map(o => GFX.ground(x + o[0], z + o[1])); ok = GFX.surface(x, z) !== 'water' && Math.min(...h) > -0.3 && Math.max(...h) - Math.min(...h) < 1.2 && Math.hypot(x, z) > 90 && built.every(o => Math.hypot(x - o.x, z - o.z) > o.rr + R0 + 70); }
     if (!ok) return;
     const rot = Math.round(Math.atan2(-x, -z) / 1.5708) * 1.5708, y = GFX.ground(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot;
     const cs = Math.round(Math.cos(rot)), sn = Math.round(Math.sin(rot)), at = (lx, lz) => ({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs });
-    const box = (bw, bh, bd, lx, ly, lz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); o.position.set(lx, ly, lz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-    const wallM = M(color), wall = (bw, bd, lx, lz) => { box(bw, 3.8, bd, lx, 0.9, lz, wallM); const p = at(lx - bw / 2, lz - bd / 2), q = at(lx + bw / 2, lz + bd / 2); GFX.boxes.push({ x0: Math.min(p.x, q.x), z0: Math.min(p.z, q.z), x1: Math.max(p.x, q.x), z1: Math.max(p.z, q.z) }); };
-    const hw = w / 2, hd = d / 2, side = hw - 0.8;
-    wall(w, 0.25, 0, -hd); wall(0.25, d, -hw, 0); wall(0.25, d, hw, 0); wall(side, 0.25, -0.8 - side / 2, hd); wall(side, 0.25, 0.8 + side / 2, hd);
-    box(w, 0.12, d, 0, 0.02, 0, wood); box(w + 0.7, 0.2, d + 0.7, 0, 2.95, 0, trim); box(w * 0.7, 0.35, d * 0.7, 0, 3.2, 0, wallM);
-    for (const s of [-1, 1]) { box(0.16, 2.8, 0.4, s * 0.85, 1.4, hd, trim); for (const lz of [-d / 4, d / 4]) { box(0.3, 0.9, 1, s * hw, 1.6, lz, trim); box(0.32, 0.7, 0.8, s * hw, 1.6, lz, M(0x20343c)); box(0.34, 0.7, 0.05, s * hw, 1.6, lz, trim); } for (const lz of [-hd, hd]) box(0.3, 2.9, 0.3, s * hw, 1.45, lz, trim); }
+    const box = (bw, bh, bd, lx, ly, lz, m) => { const ge = new THREE.BoxGeometry(bw, bh, bd); if (m.map && m.tk) { const uv = ge.attributes.uv, D = [[bd, bh], [bd, bh], [bw, bd], [bw, bd], [bw, bh], [bw, bh]]; for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const j = f * 4 + i; uv.setXY(j, uv.getX(j) * D[f][0] * m.tk, uv.getY(j) * D[f][1] * m.tk); } } const o = new THREE.Mesh(ge, m); o.position.set(lx, ly, lz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    const cy = (r, h, x, y, z, m, rx, rz, n) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, n || 12), m); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); o.castShadow = true; g.add(o); return o; };
+    const TXm = GFX.TX, sty = ({ 'МЕТЕОСТАНЦИЯ': { wall: 'plank', roof: 'shed', lt: 0.35, rc: 0x8a9096, shut: 1 }, 'СТОРОЖКА': { wall: 'log', roof: 'gable', lt: 0.1, rc: 0x4a3426, shut: 1 }, 'НАСОСНАЯ': { wall: 'concrete', roof: 'shed', lt: 0.1, rc: 0x5a4036, shut: 0 }, 'МЕДПУНКТ': { wall: 'plank', roof: 'gable', lt: 0.45, rc: 0x7a3a34, shut: 1 }, 'СКЛАД': { wall: 'metal', roof: 'shed', lt: 0.15, rc: 0x4a525a, shut: 0 }, 'ГАРАЖ': { wall: 'metal', roof: 'gable', lt: 0.1, rc: 0x5a5448, shut: 0 }, 'УЗЕЛ СВЯЗИ': { wall: 'concrete', roof: 'flat', lt: 0.1, rc: 0x555a52, shut: 0 }, 'БУНКЕР-АРХИВ': { wall: 'concrete', roof: 'flat', lt: 0, rc: 0x3e3e40, shut: 0 } })[name];
+    const tmat = (k, c, tk, bs) => { if (!TXm || !TXm[k]) return M(c); const t = (tmat.c = tmat.c || {})[k] || (tmat.c[k] = (() => { const q = TXm[k].clone(); q.needsUpdate = true; q.repeat.set(1, 1); return q; })()); const m = new THREE.MeshStandardMaterial({ map: t, color: c, roughness: 0.9, bumpMap: t, bumpScale: bs || 0.8 }); m.tk = tk || 0.5; return m; };
+    const wallM = tmat(sty.wall, new THREE.Color(color).lerp(new THREE.Color(0xffffff), sty.lt), 0.45), roofM = tmat(sty.roof === 'gable' ? 'shingle' : sty.roof === 'shed' ? 'metal' : 'concrete', sty.rc, 0.5), stoneM = tmat('stone', 0x8c8a84, 0.5), floorM = tmat('plank', 0xa08a6a, 0.6, 0.5), ceilM = tmat('plank', 0x6a5a48, 0.5), woodT = tmat('plank', 0x7a5a3a, 0.7);
+    const glassM = new THREE.MeshStandardMaterial({ color: 0xa9d0da, transparent: true, opacity: 0.2, roughness: 0.1, metalness: 0.3, depthWrite: false }), curtM = M(0x6a3a3a);
+    const col = (x0, z0, x1, z1) => { const p = at(x0, z0), q = at(x1, z1); GFX.boxes.push({ x0: Math.min(p.x, q.x), z0: Math.min(p.z, q.z), x1: Math.max(p.x, q.x), z1: Math.max(p.z, q.z) }); };
+    const hw = w / 2, hd = d / 2;
+    const wrun = (ax, c, half, holes) => {
+      const mk = (len, y0, y1, p) => ax === 'x' ? box(len, y1 - y0, 0.25, p, (y0 + y1) / 2, c, wallM) : box(0.25, y1 - y0, len, c, (y0 + y1) / 2, p, wallM);
+      let cur = -half; holes.sort((a, b) => a[0] - b[0]);
+      for (const [p, ww, y0, y1] of holes) { const a = p - ww / 2; if (a - cur > 0.01) mk(a - cur, -1, 2.8, (a + cur) / 2); if (y0 > -1) mk(ww, -1, y0, p); if (y1 < 2.8) mk(ww, y1, 2.8, p); cur = p + ww / 2; }
+      if (half - cur > 0.01) mk(half - cur, -1, 2.8, (half + cur) / 2);
+    };
+    const win = (ax, c, p, out) => {
+      const ww = 1.1, y0 = 1.0, y1 = 2.1, ym = 1.55;
+      const b = (len, h, t, py, pp, cc, m) => ax === 'x' ? box(len, h, t, pp, py, cc, m) : box(t, h, len, cc, py, pp, m);
+      b(ww + 0.2, 0.1, 0.34, y1 + 0.05, p, c, trim); b(ww + 0.36, 0.07, 0.5, y0 - 0.03, p, c + out * 0.1, wood);
+      for (const s of [-1, 1]) b(0.1, y1 - y0, 0.34, ym, p + s * (ww / 2 + 0.05), c, trim);
+      b(ww, y1 - y0, 0.03, ym, p, c, glassM); b(0.04, y1 - y0, 0.05, ym, p, c, trim); b(ww, 0.04, 0.05, ym, p, c, trim);
+      b(ww * 0.4, y1 - y0 - 0.1, 0.03, ym, p - ww * 0.28, c - out * 0.16, curtM); b(ww * 0.4, y1 - y0 - 0.1, 0.03, ym, p + ww * 0.28, c - out * 0.16, curtM);
+      if (sty.shut) for (const s of [-1, 1]) b(0.52, y1 - y0 + 0.1, 0.05, ym, p + s * (ww / 2 + 0.33), c + out * 0.16, woodT);
+    };
+    const fh = [[0, 1.7, -1, 2.3]]; if (hw >= 3) for (const s of [-1, 1]) fh.push([s * (hw - 1.1), 1.1, 1.0, 2.1]);
+    wrun('x', hd, hw, fh); wrun('x', -hd, hw, [[-hw * 0.5, 1.1, 1.0, 2.1], [hw * 0.5, 1.1, 1.0, 2.1]]);
+    wrun('z', hw, hd, [[-d * 0.3, 1.2, 1.0, 2.1], [d * 0.3, 1.2, 1.0, 2.1]]); wrun('z', -hw, hd, [[d * 0.3, 1.2, 1.0, 2.1]]);
+    for (const s of [-1, 1]) { if (hw >= 3) win('x', hd, s * (hw - 1.1), 1); win('x', -hd, s * hw * 0.5, -1); win('z', hw, s * d * 0.3, 1); }
+    win('z', -hw, d * 0.3, -1);
+    const side = hw - 0.8; col(-hw - 0.12, -hd - 0.12, hw + 0.12, -hd + 0.12); col(-hw - 0.12, -hd, -hw + 0.12, hd); col(hw - 0.12, -hd, hw + 0.12, hd); col(-hw, hd - 0.12, -0.8, hd + 0.12); col(0.8, hd - 0.12, hw, hd + 0.12);
+    box(w, 0.12, d, 0, 0.02, 0, floorM);
+    for (const s of [-1, 1]) { box(0.16, 3.3, 0.4, s * 0.88, 0.65, hd, trim); box(0.3, 0.8, d + 0.36, s * (hw + 0.1), 0.1, 0, stoneM); }
+    box(1.9, 0.16, 0.4, 0, 2.32, hd, trim); box(1.7, 0.06, 0.5, 0, 0.03, hd, stoneM); box(w + 0.36, 0.8, 0.3, 0, 0.1, -hd - 0.1, stoneM);
+    for (const s of [-1, 1]) box(hw - 0.5, 0.8, 0.3, s * (0.85 + (hw - 0.85) / 2), 0.1, hd + 0.1, stoneM);
+    { const dg = new THREE.Group(); dg.position.set(-0.8, 0, hd); dg.rotation.y = 1.25; const lf = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.25, 0.06), woodT); lf.position.set(0.4, 1.12, 0); lf.castShadow = true; dg.add(lf); const hn = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), metal); hn.rotation.x = 1.57; hn.position.set(0.7, 1.05, 0.06); dg.add(hn); for (const yy of [0.35, 1.9]) { const ht = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.08), metal); ht.position.set(0.25, yy, 0); dg.add(ht); } g.add(dg); }
+    box(w - 0.1, 0.1, d - 0.1, 0, 2.9, 0, ceilM);
+    if (sty.roof === 'gable') {
+      const a = 0.34, ex = 0.5, rise = hd * Math.tan(a), len = (hd + ex) / Math.cos(a), yr = 2.95 + rise;
+      for (const s of [-1, 1]) { const m = box(w + 0.9, 0.14, len, 0, yr - (hd + ex) * Math.tan(a) / 2, s * (hd + ex) / 2, roofM); m.rotation.x = s * a; box(w + 0.9, 0.08, 0.1, 0, yr - (hd + ex) * Math.tan(a) - 0.1, s * (hd + ex - 0.05), trim); }
+      box(w + 0.95, 0.12, 0.34, 0, yr + 0.05, 0, trim);
+      const sh = new THREE.Shape(); sh.moveTo(-hd, 2.8); sh.lineTo(hd, 2.8); sh.lineTo(0, yr - 0.06); sh.closePath();
+      const wd = wallM.clone(); wd.side = THREE.DoubleSide;
+      for (const s of [-1, 1]) { const ge = new THREE.ShapeGeometry(sh), uv = ge.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.45, uv.getY(i) * 0.45); const m = new THREE.Mesh(ge, wd); m.rotation.y = s * Math.PI / 2; m.position.set(s * (hw - 0.02), 0, 0); m.castShadow = true; g.add(m); }
+    } else if (sty.roof === 'shed') {
+      const a = 0.14, len = (d + 1) / Math.cos(a); const m = box(w + 0.9, 0.14, len, 0, 3.12, 0, roofM); m.rotation.x = a;
+      box(w + 0.9, 0.3, 0.1, 0, 2.86, hd + 0.5, trim); box(w, 0.7, 0.25, 0, 3.15, -hd, wallM);
+      for (let i = 0; i < 6; i++) box(0.05, 0.05, len, -w / 2 - 0.4 + i * (w + 0.8) / 5, 3.22, 0, trim).rotation.x = a;
+    } else {
+      box(w + 0.5, 0.25, d + 0.5, 0, 2.97, 0, roofM);
+      for (const s of [-1, 1]) { box(w + 0.5, 0.35, 0.15, 0, 3.25, s * (hd + 0.17), roofM); box(0.15, 0.35, d + 0.5, s * (hw + 0.17), 3.25, 0, roofM); }
+      box(0.9, 0.5, 0.9, hw - 1.4, 3.35, hd - 1.4, M(0x3a3e40)); cy(0.25, 0.7, -hw + 1.2, 3.45, hd - 1.2, metal, 0, 0, 10); cy(0.32, 0.12, -hw + 1.2, 3.82, hd - 1.2, trim, 0, 0, 10);
+    }
+    for (const s of [-1, 1]) { cy(0.04, 3.6, s * (hw + 0.25), 1.0, hd + 0.25, metal, 0, 0, 6); }
+    { const aw = box(2.8, 0.1, 1.5, 0, 3.0, hd + 0.9, woodT); aw.rotation.x = 0.12; for (const s of [-1, 1]) { box(0.12, 3.2, 0.12, s * 1.3, 0.6, hd + 1.5, trim); box(0.08, 0.5, 0.08, s * 1.3, 2.45, hd + 1.3, trim).rotation.x = 0.7; } cy(0.07, 0.14, 1.15, 2.15, hd + 0.3, metal, 0, 0, 8); box(0.16, 0.16, 0.16, 1.15, 2.0, hd + 0.3, glow); }
+    for (const s of [-1, 1]) for (const lz of [-hd, hd]) box(0.3, 3.9, 0.3, s * hw, 0.9, lz, trim);
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48; const c = cv.getContext('2d'); c.fillStyle = '#1b241c'; c.fillRect(0, 0, 256, 48); c.fillStyle = '#e8dfb8'; c.font = 'bold 24px monospace'; c.textAlign = 'center'; c.fillText(name, 128, 32);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); sign.position.set(0, 2.55, hd + 0.16); g.add(sign);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.52), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); sign.position.set(0, 2.62, hd + 0.23); g.add(sign);
     box(0.08, 2.4, 0.08, hw - 0.5, 4.5, -hd + 0.5, metal); box(0.22, 0.22, 0.22, hw - 0.5, 5.8, -hd + 0.5, glow);
     // пульт задания, шкаф, рубильник и обстановка
     box(1.4, 0.9, 0.6, 0, 0.45, -hd + 0.55, metal); box(0.8, 0.5, 0.08, 0, 1.2, -hd + 0.45, trim); box(0.68, 0.38, 0.02, 0, 1.2, -hd + 0.5, scr);
@@ -38,7 +86,6 @@ GFX.beforeChunks = function (scene) {
     for (let i = 0; i < 3; i++) { box(0.5, 0.06, 1.6, hw - 0.45, 0.5 + i * 0.55, -hd + 1.2, wood); for (let j = 0; j < 3; j++) box(0.3, 0.22 + (i + j) % 3 * 0.07, 0.3, hw - 0.45, 0.66 + i * 0.55, -hd + 0.65 + j * 0.5, (i + j) % 2 ? paper : metal); }
     box(1.1, 0.08, 0.7, -hw + 1, 0.75, hd - 0.9, wood); box(0.1, 0.72, 0.6, -hw + 1, 0.38, hd - 0.9, trim); box(0.3, 0.01, 0.4, -hw + 0.9, 0.8, hd - 0.9, paper);
     const bulb = box(0.25, 0.1, 0.25, 0, 2.75, 0, trim);
-    const cy = (r, h, x, y, z, m, rx, rz, n) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, n || 12), m); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); o.castShadow = true; g.add(o); return o; };
     const sp = (r, x, y, z, m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), m); o.position.set(x, y, z); g.add(o); return o; };
     const tor = (r, t, x, y, z, m, rx) => { const o = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 18), m); o.position.set(x, y, z); o.rotation.x = rx || 0; g.add(o); return o; };
     const dark = M(0x1a1a1c), white = M(0xe0ddd2), green = M(0x35523a), yel = M(0xc9a227), blue = M(0x2c4a6e), rubber = M(0x101010), ledR = new THREE.MeshBasicMaterial({ color: 0xff2a20 }), L = -hw + 1, Rr = hw - 1;
@@ -63,8 +110,40 @@ GFX.beforeChunks = function (scene) {
       'БУНКЕР-АРХИВ': () => { for (let r = 0; r < 3; r++) { box(0.5, 2.0, d - 3, -hw + 1.0 + r * 1.6, 1.0, 0.5, M(0x3a3e42)); for (let k = 0; k < 6; k++) for (let j = 0; j < 8; j++) box(0.4, 0.28, 0.12, -hw + 1.0 + r * 1.6, 0.25 + k * 0.32, -d / 2 + 2 + j * 0.45, (k + j) % 3 ? paper : (j % 2 ? M(0x6a4a2a) : M(0x3a4a6a))); } tor(0.6, 0.07, 0, 1.4, hd - 0.2, metal, 0); for (let k = 0; k < 4; k++) box(0.08, 1.2, 0.08, 0, 1.4, hd - 0.2, metal).rotation.z = k * 0.785; cy(0.08, 0.3, 0, 1.4, hd - 0.3, red, 1.57); for (let k = 0; k < 3; k++) cy(0.1, w - 0.6, 0, 2.5 - k * 0.2, -hd + 0.5 + k * 1.5, k % 2 ? metal : M(0x6a3a2a), 0, 1.57); for (const y of [0.4, 1.2]) box(1.8, 0.08, 0.8, Rr - 0.5, y, hd - 1.4, wood); box(1.7, 0.12, 0.7, Rr - 0.5, 0.5, hd - 1.4, green); cy(0.25, 1.4, 0, 0.9, 0.9, M(0x303438), 0, 0, 14); sp(0.3, 0, 1.8, 0.9, glow); for (let k = 0; k < 3; k++) tor(0.4 + k * 0.1, 0.02, 0, 1.8, 0.9, new THREE.MeshBasicMaterial({ color: 0x3cff90 }), 1.57); for (const a of [-1, 1]) sp(0.1, a * (hw - 0.4), 2.6, -hd + 0.4, ledR); }
     };
     if (T[name]) T[name]();
+    // ---- общая внутренняя детализация ----
+    { const sk = M(0x2a2420);
+      box(w - 0.3, 0.14, 0.05, 0, 0.15, -hd + 0.15, sk); box(0.05, 0.14, d - 0.3, -hw + 0.15, 0.15, 0, sk); box(0.05, 0.14, d - 0.3, hw - 0.15, 0.15, 0, sk);
+      cy(0.22, 0.05, hw - 1.3, 2.15, -hd + 0.15, white, 1.5708, 0, 20); box(0.02, 0.17, 0.02, hw - 1.3, 2.2, -hd + 0.19, dark); box(0.12, 0.02, 0.02, hw - 1.24, 2.15, -hd + 0.19, dark);
+      box(w - 1.2, 0.04, 0.05, 0, 2.62, -hd + 0.2, dark); box(0.04, 0.9, 0.05, -hw + 0.6, 2.15, -hd + 0.2, dark); box(0.04, 0.5, 0.05, hw - 0.6, 2.35, -hd + 0.2, dark);
+      box(0.03, 0.8, 0.55, hw - 0.14, 1.6, -0.9, paper); box(0.035, 0.1, 0.4, hw - 0.145, 1.85, -0.9, red); box(0.035, 0.04, 0.4, hw - 0.145, 1.6, -0.9, dark);
+      cy(0.02, 1.6, -hw + 0.25, 0.85, hd - 1.9, wood, 0.12, 0, 6); cy(0.17, 0.3, -hw + 0.4, 0.17, hd - 1.7, metal, 0, 0, 10);
+      box(0.5, 0.5, 0.12, -hw + 0.4, 1.7, hd - 2.4, M(0x3a3e3c)); box(0.36, 0.36, 0.02, -hw + 0.4, 1.7, hd - 2.33, M(0x1c211e)); box(0.05, 0.05, 0.02, -hw + 0.3, 1.8, hd - 2.32, ledR);
+    }
+    const INT = {
+      'МЕТЕОСТАНЦИЯ': () => { box(1.6, 0.05, 0.9, hw - 1.6, 0.85, -0.2, wood); for (const s of [-1, 1]) for (const t of [-1, 1]) box(0.06, 0.8, 0.06, hw - 1.6 + s * 0.7, 0.42, -0.2 + t * 0.38, wood); for (let i = 0; i < 3; i++) { cy(0.22, 0.05, -hw + 0.18, 1.7, -1.2 + i * 0.6 + 0.0, white, 0, 1.5708, 18); box(0.02, 0.2, 0.02, -hw + 0.22, 1.7, -1.2 + i * 0.6, red); } box(0.04, 0.9, 1.4, -hw + 0.14, 1.9, 1.4, M(0x6a4a2a)); for (let i = 0; i < 3; i++) box(0.045, 0.3, 0.3, -hw + 0.16, 1.9, 0.95 + i * 0.45, paper); cy(0.02, 0.5, hw - 1.2, 1.2, -0.2, metal, 0, 0, 6); cy(0.05, 0.1, hw - 1.2, 1.0, -0.2, glow, 0, 0, 8); },
+      'СТОРОЖКА': () => { box(0.9, 0.9, 0.7, -hw + 0.8, 0.45, -hd + 0.7, dark); box(0.7, 0.04, 0.5, -hw + 0.8, 0.92, -hd + 0.7, metal); cy(0.07, 2.2, -hw + 0.8, 2.0, -hd + 0.7, dark, 0, 0, 8); box(0.3, 0.3, 0.05, -hw + 0.8, 0.5, -hd + 1.07, glow); box(1.8, 0.35, 0.9, hw - 1.1, 0.35, -hd + 0.6, wood); box(1.8, 0.12, 0.9, hw - 1.1, 0.6, -hd + 0.6, M(0x6a3a30)); box(1.8, 0.35, 0.9, hw - 1.1, 1.5, -hd + 0.6, wood); box(1.8, 0.12, 0.9, hw - 1.1, 1.75, -hd + 0.6, M(0x4a5a3a)); for (const s of [-1, 1]) { box(0.05, 0.4, 0.05, hw - 1.1 + s * 0.8, 0.0, -hd + 0.25, wood); box(0.05, 1.4, 0.05, hw - 1.1 + s * 0.9, 1.0, -hd + 0.15, wood); } for (const s of [-1, 1]) { box(0.06, 0.4, 0.04, s * 0.5, 2.3, -hd + 0.18, M(0xb8a888)); box(0.06, 0.4, 0.04, s * 0.5 + s * 0.2, 2.5, -hd + 0.18, M(0xb8a888)); box(0.5, 0.2, 0.06, s * 0.5, 2.1, -hd + 0.16, wood); } box(0.8, 0.9, 0.7, hw - 0.7, 0.45, 1.2, metal); cy(0.1, 0.04, hw - 1.1, 0.6, 1.2, dark, 1.5708, 0, 12); box(0.04, 0.3, 0.02, hw - 1.1, 0.6, 1.23, red); },
+      'НАСОСНАЯ': () => { for (let i = 0; i < 3; i++) { cy(0.17, 0.05, hw - 0.18, 1.7, -2.0 + i * 0.7, white, 0, 1.5708, 18); box(0.02, 0.2, 0.02, hw - 0.22, 1.7, -2.0 + i * 0.7, red); } box(0.06, 1.0, 2.4, hw - 0.12, 1.7, -1.3, M(0x2a2f30)).position.y = 1.7; for (let i = 0; i < 2; i++) { cy(0.22, 0.06, hw - 1.4, 0.6 + i * 0.001, -hd + 1.2 + i * 1.2, red, 1.5708, 0, 14); box(0.5, 0.05, 0.05, hw - 1.4, 0.6, -hd + 1.2 + i * 1.2, red); } cy(0.12, 3.0, 0.5, 1.2, -hd + 0.5, metal, 0, 1.5708, 10); cy(0.12, 3.0, 0.5, 1.9, -hd + 0.5, metal, 0, 1.5708, 10); box(0.5, 0.4, 0.4, 1.5, 0.3, 1.0, M(0x2c3a4a)); cy(0.06, 0.5, 1.5, 0.7, 1.0, metal, 0, 0, 8); },
+      'МЕДПУНКТ': () => { for (const s of [-1, 1]) { box(0.9, 0.3, 2.0, s * 1.6, 0.35, -hd + 1.4, metal); box(0.85, 0.12, 1.9, s * 1.6, 0.55, -hd + 1.4, white); box(0.5, 0.1, 0.4, s * 1.6, 0.66, -hd + 0.6, white); box(0.88, 0.1, 1.0, s * 1.6, 0.64, -hd + 1.9, M(0x5a8a9a)); } cy(0.025, 1.9, -0.0, 1.0, 0.2, metal, 0, 0, 6); box(0.4, 0.04, 0.04, 0, 1.95, 0.2, metal); box(0.1, 0.22, 0.05, 0.16, 1.82, 0.2, white); box(0.8, 1.7, 0.5, hw - 0.6, 0.85, -hd + 1.2, M(0xd8d8d0)); box(0.28, 0.28, 0.02, hw - 0.6, 1.3, -hd + 1.46, red); box(0.08, 0.2, 0.02, hw - 0.6, 1.3, -hd + 1.47, white); box(0.2, 0.08, 0.02, hw - 0.6, 1.3, -hd + 1.47, white); box(0.5, 0.5, 0.5, -hw + 0.6, 0.25, 1.0, M(0xd8d8d0)); cy(0.2, 0.05, -hw + 0.6, 0.55, 1.0, metal, 0, 0, 14); },
+      'СКЛАД': () => { for (const s of [-1, 1]) { for (let k = 0; k < 4; k++) box(0.06, 2.2, 0.06, s * (hw - 1.0) + (k % 2) * 0.0, 1.1, -hd + 1.2 + (k >> 1) * 1.0 + 0.0 - (k % 2) * 0.0, metal); for (let l = 0; l < 3; l++) { box(0.9, 0.05, 2.2, s * (hw - 1.0) + (s > 0 ? -0.45 : 0.45) * 0, 0.4 + l * 0.7, -hd + 1.7, metal); box(0.7, 0.4, 0.5, s * (hw - 1.0), 0.65 + l * 0.7, -hd + 1.2 + (l % 2) * 0.8, M(l % 2 ? 0x8a6a42 : 0x6a7a52)); box(0.6, 0.35, 0.5, s * (hw - 1.0), 0.62 + l * 0.7, -hd + 2.2, M(0x7a5c3a)); } } for (let i = 0; i < 3; i++) box(1.0, 0.14, 1.0, -1.0 + i * 0.1, 0.1 + i * 0.001, 0.0 + i * 0.0, wood).position.set(1.2, 0.08, 0.6); box(0.8, 0.6, 0.8, 1.2, 0.45, 0.6, M(0x7a5c3a)); box(0.7, 0.5, 0.7, 1.25, 1.0, 0.6, M(0x6a7a52)); cy(0.3, 0.85, -1.6, 0.45, 0.3, M(0x2c4a6e), 0, 0, 12); },
+      'ГАРАЖ': () => { box(2.4, 0.9, 0.7, -hw + 1.5, 0.45, -hd + 0.6, wood); box(2.5, 0.06, 0.8, -hw + 1.5, 0.92, -hd + 0.6, metal); box(0.2, 0.2, 0.3, -hw + 0.9, 1.05, -hd + 0.6, dark); box(1.8, 1.1, 0.05, -hw + 1.5, 1.9, -hd + 0.17, M(0x8a6a42)); for (let i = 0; i < 6; i++) box(0.05, 0.3 + (i % 3) * 0.12, 0.04, -hw + 0.8 + i * 0.3, 1.9, -hd + 0.22, metal); box(1.2, 0.8, 0.9, 1.0, 0.6, 0.3, dark); box(1.0, 0.1, 0.7, 1.0, 1.1, 0.3, metal); for (const [i, cc] of [[0, 0xc02820], [1, 0x2060b0], [2, 0xd0b020], [3, 0x30a040], [4, 0xe0e0e0]]) { cy(0.015, 1.4, hw - 1.0 + i * 0.12 - 0.3, 2.1, -hd + 0.25, M(cc), 0, 0, 5); } cy(0.4, 0.3, hw - 1.4, 0.2, 0.2, rubber, 0, 0, 14); cy(0.4, 0.3, hw - 1.4, 0.5, 0.2, rubber, 0, 0, 14); cy(0.3, 0.9, hw - 0.7, 0.45, -1.6, red, 0, 0, 12); },
+      'УЗЕЛ СВЯЗИ': () => { for (const s of [-1, 1]) { box(0.8, 2.0, 0.7, s * 1.3, 1.0, -hd + 0.6, M(0x23282a)); for (let i = 0; i < 9; i++) { box(0.6, 0.12, 0.02, s * 1.3, 0.3 + i * 0.2, -hd + 0.96, M(i % 3 ? 0x3a4448 : 0x2a3034)); box(0.04, 0.04, 0.02, s * 1.3 + 0.2, 0.3 + i * 0.2, -hd + 0.97, i % 2 ? scr : ledR); } } box(1.8, 0.06, 0.8, 0, 0.8, 1.0, wood); for (const s of [-1, 1]) box(0.05, 0.8, 0.05, s * 0.85, 0.4, 1.0, wood); box(0.5, 0.3, 0.3, 0.3, 0.98, 1.0, dark); cy(0.07, 0.04, 0.3, 1.16, 1.0, metal, 0, 0, 10); box(0.35, 0.02, 0.28, -0.4, 0.84, 1.0, M(0x2a3a2a)); for (let i = 0; i < 6; i++) cy(0.03, 3.0, -hw + 0.4 + i * 0.05, 1.3 + (i % 2) * 0.1, -hd + 0.9 - i * 0.04, dark, 0, 1.5708, 6).visible = i < 0; box(0.06, 1.0, 1.4, hw - 0.12, 1.5, 1.4, M(0x2a2f30)); for (let i = 0; i < 4; i++) cy(0.06, 0.04, hw - 0.18, 1.2 + (i >> 1) * 0.4, 1.0 + (i % 2) * 0.8, metal, 0, 1.5708, 10); },
+      'БУНКЕР-АРХИВ': () => { for (const s of [-1, 1]) for (let r = 0; r < 2; r++) { box(0.08, 2.1, 2.6, s * (hw - 0.9) + (s > 0 ? -r : r) * 0.0, 1.0, -0.8 + r * 0.0, M(0x4a5048)).visible = false; } for (const s of [-1, 1]) { box(0.6, 2.2, 3.0, s * (hw - 0.7), 1.05, -hd + 2.6, M(0x4a5048)); for (let l = 0; l < 5; l++) for (let k = 0; k < 6; k++) box(0.45, 0.3 + (k % 2) * 0.05, 0.06, s * (hw - 0.7) - s * 0.05, 0.25 + l * 0.42, -hd + 1.3 + k * 0.5, M([0xb8a888, 0x8a7a5a, 0xa8a090][(l + k) % 3])); } box(1.4, 0.7, 0.3, 0, 1.9, -hd + 0.2, M(0x2a2f30)); box(1.2, 0.5, 0.02, 0, 1.9, -hd + 0.36, M(0x16201a)); for (let i = 0; i < 4; i++) box(0.12, 0.12, 0.02, -0.4 + i * 0.27, 1.9, -hd + 0.375, i % 2 ? scr : ledR); },
+    };
+    if (INT[name]) INT[name]();
+    // ---- наружные постройки и мелочь ----
+    const EXT = {
+      'МЕТЕОСТАНЦИЯ': () => { for (const s of [-1, 1]) for (const t of [-1, 1]) box(0.06, 1.0, 0.06, hw + 2.2 + s * 0.3, 0.5, -hd + 1.0 + t * 0.25, wood); box(0.8, 0.55, 0.6, hw + 2.2, 1.25, -hd + 1.0, white); for (let i = 0; i < 5; i++) box(0.76, 0.02, 0.02, hw + 2.2, 1.05 + i * 0.1, -hd + 1.32, M(0xb0b0a8)); cy(0.04, 4.0, -hw - 2.5, 2.0, -hd + 1.0, metal, 0, 0, 6); box(0.7, 0.18, 0.18, -hw - 2.15, 3.8, -hd + 1.0, red); box(0.3, 0.18, 0.18, -hw - 1.6, 3.72, -hd + 1.0, white); box(1.4, 0.05, 1.0, hw + 2.0, 0.9, hd - 3.0, M(0x1c2a44)).rotation.x = -0.5; cy(0.03, 0.9, hw + 2.0, 0.45, hd - 3.0, metal, 0, 0, 6); cy(0.12, 0.3, -hw - 1.5, 0.15, 0.5, metal, 0, 0, 8); col(-hw - 2.8, -hd + 0.6, -hw - 2.2, -hd + 1.4); },
+      'СТОРОЖКА': () => { for (let r = 0; r < 3; r++) for (let i = 0; i < 5 - r; i++) cy(0.14, 1.2, -hw - 0.5 - r * 0.0, 0.16 + r * 0.26, -hd + 0.5 + i * 0.3 + r * 0.15, M(i % 2 ? 0x6a4a2a : 0x7a5a38), 1.5708, 0, 8).rotation.set(0, 0, 1.5708); col(-hw - 1.3, -hd + 0.2, -hw - 0.0, -hd + 2.2); cy(0.3, 0.5, hw + 1.6, 0.25, -1.0, M(0x6a4a2a), 0, 0, 10); box(0.05, 0.5, 0.05, hw + 1.6, 0.7, -1.0, wood).rotation.z = 0.3; box(0.2, 0.12, 0.03, hw + 1.55, 0.95, -1.0, metal); for (let i = 0; i < 7; i++) { box(0.1, 1.0, 0.1, -hw - 4.0 + 0.0, 0.5, -hd + 3.5 + i * 0.0 + i * 1.1 - 3, wood).visible = false; } for (let i = 0; i < 5; i++) { box(0.1, 1.1, 0.1, hw + 3.0, 0.5, -hd + i * 1.4, wood); if (i) box(0.06, 0.06, 1.4, hw + 3.0, 0.85, -hd + i * 1.4 - 0.7, wood); } },
+      'НАСОСНАЯ': () => { cy(0.1, 4.0, hw + 0.4, 0.5, -1.0, metal, 1.5708, 0, 10).rotation.set(0, 0, 0); box(0.7, 0.14, 0.14, hw + 0.4, 1.1, -1.0, metal); cy(0.12, 3.0, hw + 1.6, 0.9, -1.0, metal, 0, 1.5708, 10); cy(0.28, 0.06, hw + 1.9, 1.25, -1.0, red, 1.5708, 0, 14); box(0.5, 0.05, 0.05, hw + 1.9, 1.25, -1.0, red); cy(1.0, 2.4, -hw - 2.2, 1.2, 1.0, M(0x76808a), 0, 0, 18); cy(1.05, 0.15, -hw - 2.2, 2.45, 1.0, M(0x4a525a), 0, 0, 18); box(0.08, 2.6, 0.5, -hw - 1.1, 1.3, 1.0, metal); for (let i = 0; i < 8; i++) box(0.04, 0.04, 0.5, -hw - 1.14, 0.3 + i * 0.3, 1.0, metal); col(-hw - 3.3, -0.2, -hw - 1.1, 2.2); cy(0.9, 0.02, hw + 2.0, 0.05, 2.0, M(0x2a3a44), 0, 0, 14); },
+      'МЕДПУНКТ': () => { cy(0.07, 4.0, -hw - 1.8, 2.0, hd - 2.5, M(0xd8d8d0), 0, 0, 8); box(1.0, 1.0, 0.1, -hw - 1.8, 3.8, hd - 2.5, white); box(0.8, 0.26, 0.02, -hw - 1.8, 3.8, hd - 2.43, red); box(0.26, 0.8, 0.02, -hw - 1.8, 3.8, hd - 2.43, red); box(1.6, 0.07, 0.45, hw + 1.6, 0.5, 0.5, wood); for (const s of [-1, 1]) box(0.07, 0.5, 0.4, hw + 1.6 + s * 0.7, 0.25, 0.5, wood); box(1.6, 0.4, 0.07, hw + 1.6, 0.8, 0.7, wood); box(0.8, 0.5, 0.5, hw + 1.4, 0.25, -2.0, M(0x7a8a6a)); box(0.06, 0.2, 0.52, hw + 1.4, 0.3, -2.0, red); box(0.06, 0.06, 0.52, hw + 1.4, 0.3, -2.0, white); box(0.8, 0.5, 0.5, hw + 1.4, 0.75, -2.0, M(0x6a7a8a)); col(hw + 1.0, -2.3, hw + 1.8, -1.7); box(1.2, 0.5, 0.04, 0, 2.15, hd + 0.9, M(0x2d6a3a)); },
+      'СКЛАД': () => { box(2.5, 2.6, 6.0, -hw - 2.4, 1.3, -1.0, M(0x6a3c2c)); for (let i = 0; i < 12; i++) box(0.04, 2.5, 0.12, -hw - 1.14, 1.3, -3.8 + i * 0.5, M(0x58301f)); box(0.04, 2.5, 0.8, -hw - 1.13, 1.3, 2.0, M(0x4a2a1c)); col(-hw - 3.7, -4.0, -hw - 1.1, 2.0); for (let k = 0; k < 3; k++) { box(1.1, 0.14, 1.1, hw + 1.5, 0.08 + k * 0.5, -1.0, woodT); box(0.9, 0.34, 0.9, hw + 1.5, 0.32 + k * 0.5, -1.0, M(k % 2 ? 0x8a6a42 : 0x6a7a52)); } col(hw + 0.9, -1.6, hw + 2.1, -0.4); for (let i = 0; i < 2; i++) cy(0.3, 0.9, hw + 2.2 + i * 0.7, 0.45, 1.8, i ? M(0x2c4a6e) : red, 0, 0, 12); },
+      'ГАРАЖ': () => { const car = (x0, z0) => { box(1.8, 0.5, 3.6, x0, 0.55, z0, M(0x6a2a24)); box(1.6, 0.5, 1.7, x0, 1.0, z0 - 0.2, M(0x5a2420)); box(1.5, 0.35, 0.04, x0, 1.0, z0 + 0.66, M(0x2a3a44)); for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(0.32, 0.22, x0 + sx * 0.9, 0.32, z0 + sz * 1.1, rubber, 0, 1.5708, 12); col(x0 - 1.0, z0 - 1.9, x0 + 1.0, z0 + 1.9); }; car(hw + 2.3, -1.0); for (let i = 0; i < 4; i++) cy(0.38, 0.22, -hw - 1.6, 0.12 + i * 0.22, -hd + 1.5, rubber, 0, 0, 14); for (let i = 0; i < 3; i++) cy(0.28, 0.85, -hw - 1.6 + i * 0.6, 0.43, 1.5, i ? M(0x2a2a2a) : red, 0, 0, 12); box(1.8, 0.12, 0.2, 0, 2.0, hd + 1.4, M(0x2a2c2c)).visible = false; },
+      'УЗЕЛ СВЯЗИ': () => { const mx = -hw - 3, mz = -hd + 1.5; for (const sx of [-1, 1]) for (const sz of [-1, 1]) cy(0.05, 10, mx + sx * 0.5, 5, mz + sz * 0.5, metal, sx * 0.03, -sz * 0.03, 6); for (let i = 0; i < 6; i++) { box(1.0, 0.05, 0.05, mx, 1 + i * 1.6, mz + 0.5, metal); box(1.0, 0.05, 0.05, mx, 1 + i * 1.6, mz - 0.5, metal); box(0.05, 0.05, 1.0, mx + 0.5, 1 + i * 1.6, mz, metal); box(0.05, 0.05, 1.0, mx - 0.5, 1 + i * 1.6, mz, metal); } box(0.2, 0.2, 0.2, mx, 10.1, mz, new THREE.MeshBasicMaterial({ color: 0xff2a20 })); col(mx - 0.8, mz - 0.8, mx + 0.8, mz + 0.8); cy(1.1, 0.35, hw + 2.6, 2.0, -2.0, M(0xd0d4d6), 0.9, 0, 20); cy(0.04, 1.2, hw + 2.6, 1.0, -2.0, metal, 0, 0, 6); box(1.4, 0.9, 0.8, hw + 2.2, 0.45, 2.0, M(0x4a5a3a)); cy(0.08, 1.2, hw + 2.2, 1.4, 2.3, dark, 0, 0, 8); col(hw + 1.4, 1.5, hw + 3.0, 2.5); },
+      'БУНКЕР-АРХИВ': () => { for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const q = box(0.9, 0.3, 0.5, -1.8 + i * 0.9 + (r % 2) * 0.45, 0.15 + r * 0.3, hd + 1.5 + 0.0, M([0x8a7a5a, 0x7a6e50, 0x9a8a68][(i + r) % 3])); } col(-2.4, hd + 1.2, 2.4, hd + 1.8); for (const s of [-1, 1]) { cy(0.3, 1.8, s * (hw - 1.2), 3.9, -hd + 1.2, M(0x3a3c3e), 0, 0, 12); cy(0.38, 0.12, s * (hw - 1.2), 4.85, -hd + 1.2, M(0x2a2c2e), 0, 0, 12); } box(2.4, 0.1, 1.2, 0, 3.15, hd + 0.9, M(0x2a2c2e)); for (const s of [-1, 1]) box(0.1, 3.0, 0.1, s * 1.1, 1.6, hd + 1.4, M(0x2a2c2e)); for (let i = 0; i < 5; i++) cy(0.02, 4.0, 0, 0.5 + (i % 3) * 0.3, hd + 3.0 + 0, M(0x3a3a3a), 0, 1.5708, 5).position.set(0, 0.4 + (i % 3) * 0.3, hd + 3.0); for (let i = 0; i < 5; i++) { box(0.06, 1.1, 0.06, -2.0 + i * 1.0, 0.5, hd + 3.0, M(0x3a3a3a)); } },
+    };
+    if (EXT[name]) EXT[name]();
     scene.add(g);
-    built.push({ n, name, x, z, rr: R0, diary: at(-hw + 1, hd - 0.9), r: Math.max(hw, hd), task, pay, g, bulb, lever, glow, trim, on: false, pc: at(0, -hd + 1.3), locker: at(-hw + 1.3, -0.5), sw: at(hw - 0.9, 0.6) });
+    built.push({ n, name, mini, w, d, x, z, rr: R0, diary: at(-hw + 1, hd - 0.9), r: Math.max(hw, hd), task, pay, g, bulb, lever, glow, trim, on: false, pc: at(0, -hd + 1.3), locker: at(-hw + 1.3, -0.5), sw: at(hw - 0.9, 0.6) });
   });
   const lamp = new THREE.PointLight(0xffc878, 0, 11, 1.6); scene.add(lamp); GFX.bLamp = lamp;
 };

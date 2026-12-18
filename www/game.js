@@ -388,11 +388,25 @@ let shopTab = 'up';
 function renderShop() {
   $('crT').textContent = '◈ ' + save.credits; const box = $('shopList'); box.innerHTML = ''; box.className = '';
   const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:6px;margin-bottom:8px';
-  [['up', 'УЛУЧШЕНИЯ'], ['goods', 'ТОВАРЫ']].forEach(([k, t]) => { const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = t; if (shopTab === k) b.style.background = '#143'; b.onclick = () => { shopTab = k; renderShop(); }; bar.appendChild(b); });
+  [['up', 'УЛУЧШЕНИЯ'], ['goods', 'ТОВАРЫ'], ['furn', 'ДОМ'], ['mat', 'СТРОЙКА']].forEach(([k, t]) => { const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = t; if (shopTab === k) b.style.background = '#143'; b.onclick = () => { shopTab = k; renderShop(); }; bar.appendChild(b); });
   box.appendChild(bar);
   const ob = document.createElement('div'); ob.id = 'ordBox'; ob.className = 'shopRow'; ob.style.cssText += ';display:block;font-size:12px'; ob.innerHTML = ordHtml(); box.appendChild(ob);
   const grid = document.createElement('div'); grid.className = 'tree'; box.appendChild(grid);
-  if (shopTab === 'goods') {
+  if (shopTab === 'mat' && window.BUILD) {
+    const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = 'СТРОЙМАТЕРИАЛЫ · ДОРОГО · ПОПАДАЮТ НА СКЛАД СТРОЙКИ'; col.appendChild(h);
+    for (const g of BUILD.goods()) {
+      const d = document.createElement('div'); d.className = 'tcard'; d.innerHTML = '<b>' + g.n + '</b><br><span>' + g.d + '</span><br>';
+      const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = '◈ ' + g.price + ' · заказать'; b.onclick = () => placeOrder('mat', g.k, g.price); d.appendChild(b); col.appendChild(d);
+    }
+    grid.appendChild(col); grid.style.gridTemplateColumns = '1fr';
+  } else if (shopTab === 'furn' && window.HOME) {
+    const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = 'МЕБЕЛЬ И УСТРОЙСТВА ДЛЯ ДОМА · ДОСТАВКА ДРОНОМ'; col.appendChild(h);
+    for (const g of HOME.list()) {
+      const d = document.createElement('div'); d.className = 'tcard'; d.innerHTML = '<b>' + g.n + '</b><br><span>' + g.d + '</span><br>';
+      const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = '◈ ' + g.price + ' · заказать'; b.onclick = () => placeOrder('furn', g.k, g.price); d.appendChild(b); col.appendChild(d);
+    }
+    grid.appendChild(col); grid.style.gridTemplateColumns = '1fr';
+  } else if (shopTab === 'goods') {
     const col = document.createElement('div'); const h = document.createElement('div'); h.className = 'h'; h.textContent = 'ИНТЕРНЕТ-МАГАЗИН · ДОСТАВКА ДРОНОМ'; col.appendChild(h);
     for (const g of GOODS) {
       const d = document.createElement('div'); d.className = 'tcard'; d.innerHTML = '<b>' + g.n + '</b><br><span>' + g.d + '</span><br>';
@@ -871,7 +885,7 @@ function update(dt) {
   }
   const shake = fear * 0.006;
   if (hid) camera.position.set(hid.spot.cam.x, hid.spot.cam.y + Math.sin(tt * 1.3) * 0.004, hid.spot.cam.z); else
-  camera.position.set(P.x, P.y + 1.7 + Math.sin(bob) * (sprinting ? 0.06 : 0.04) * (moving ? 1 : 0) + Math.sin(tt * 1.1) * 0.004, P.z);
+  camera.position.set(P.x, P.y + 1.7 - (EXTRA.eyeDrop || 0) + Math.sin(bob) * (sprinting ? 0.06 : 0.04) * (moving ? 1 : 0) + Math.sin(tt * 1.1) * 0.004, P.z);
   camera.rotation.set(pitch + (Math.random() - 0.5) * shake + Math.cos(bob * 0.5) * 0.004 * (moving ? 1 : 0), yaw + (Math.random() - 0.5) * shake, Math.sin(bob * 0.5) * 0.006 * (moving ? 1 : 0));
 
   // flashlight
@@ -1133,13 +1147,13 @@ function installNear(near0) { EXTRA.near = p => {
     const is = pt => Math.hypot(p.x - pt.x, p.z - pt.z) < 1.2, key = s => b.n + s;
     if (is(b.pc) && !used.has(key('t'))) return { label: () => b.task, use: () => {
       if (!b.on) return toast('Нет тока. Поверни рубильник.');
-      puzzle(3 + (b.n >> 1), ok => { if (!ok) { beep(150, 0.5, 0.3); noiseEvent(b.x, b.z, 60); return toast('Ошибка. Сирена разносится по лесу.'); }
+      (window.MINI && window.MINI[b.mini] ? d => window.MINI[b.mini](beep, d) : d => puzzle(3 + (b.n >> 1), d))(ok => { if (!ok) { beep(150, 0.5, 0.3); noiseEvent(b.x, b.z, 60); return toast('Ошибка. Сирена разносится по лесу.'); }
         used.add(key('t')); save.credits += b.pay; persist(); let extra = '';
         if (b.name === 'УЗЕЛ СВЯЗИ') { addSig(); sigs[sigs.length - 1].tier = 3; extra = ' Пойман мощный сигнал.'; }
         if (b.name === 'МЕДПУНКТ' || b.name === 'СТОРОЖКА') { stamina = maxStam(); fearBoost = 0; extra = ' Силы восстановлены.'; }
         if (b.name === 'СКЛАД') { spawnCrate(2); extra = ' В описи найдена посылка.'; }
         toast('Задание выполнено: +◈' + b.pay + extra, 3500); }); } };
-    if (is(b.locker) && !used.has(key('l'))) return { label: () => 'обыскать шкаф', use: () => { used.add(key('l')); const v = 10 + (Math.random() * (15 + b.n * 6) | 0); save.credits += v; battery = Math.min(maxBatt(), battery + 25); persist(); noiseBurst(400, 1, 'lowpass', 0.4, 0.5, 0); noiseEvent(b.x, b.z, 16); toast('Найдено: ◈' + v + ' и батарейки'); } };
+    if (is(b.locker) && !used.has(key('l'))) return { label: () => 'обыскать шкаф', use: () => { used.add(key('l')); const v = 10 + (Math.random() * (15 + b.n * 6) | 0); save.credits += v; battery = Math.min(maxBatt(), battery + 25); if (window.ITEMS) ITEMS.rand(2); persist(); noiseBurst(400, 1, 'lowpass', 0.4, 0.5, 0); noiseEvent(b.x, b.z, 16); toast('Найдено: ◈' + v + ', батарейки и мелочь в рюкзак'); } };
     if (is(b.sw)) return { label: () => b.on ? 'выключить свет' : 'включить рубильник', use: () => sw(b) };
   }
   return null;
@@ -1332,7 +1346,7 @@ const GOODS = [
   { k: 'fix', n: 'Ремкомплект двери', d: 'Чинит дверь и восстанавливает прочность', price: 30, use: () => { if (door.state === 'broken') setDoorState('closed'); door.hp = doorMaxHP(); toast('🔧 Дверь починена'); } }
 ];
 const nodeOf = k => { for (const b of TREE) for (const n of b.nodes) if (n.k === k) return n; return null; };
-const itemOf = p => p.kind === 'up' ? nodeOf(p.k) : GOODS.find(g => g.k === p.k);
+const itemOf = p => p.kind === 'up' ? nodeOf(p.k) : p.kind === 'furn' ? (window.HOME && HOME.item(p.k)) : p.kind === 'mat' ? (window.BUILD && BUILD.item(p.k)) : GOODS.find(g => g.k === p.k);
 const pend = k => save.orders.some(o => o.kind === 'up' && o.k === k) || save.parcels.some(o => o.kind === 'up' && o.k === k);
 const mmss = s => { const r = Math.max(0, Math.ceil(s)); return Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0'); };
 function ordHtml() {
@@ -1653,6 +1667,9 @@ function mpStep(dt) {
 const _u2 = update; update = function (dt) { _u2(dt); mpStep(dt); };
 window.__mp = { lobby, on: () => MP.on, role: () => MP.role, code: () => MP.code, rem: MP.rem, MP, leave, inc: v => { if (MP.on && v > 0) netSend({ t: 'inc', v }); }, page: n => netSend({ t: 'pg', n, id: MP.me }), end: r => netSend({ t: 'end', r, id: MP.me }), hostStart, joinStart };
 
+if (window.ITEMS_INIT) ITEMS_INIT({ THREE, scene, GFX, EXTRA, BLD, P, save, persist, toast, beep, SHED, SAFE_R, ground: (x, z) => GFX.ground(x, z), surface: (x, z) => GFX.surface(x, z), noise: (x, z, r) => noiseEvent(x, z, r), day: () => (save.quota && save.quota.day) || 1, yaw: () => yaw, ent: () => ent, calm: () => { fear = 0; fearBoost = 0; }, batt: () => battery, setBatt: v => { battery = v; }, maxBatt, stam: () => stamina, setStam: v => { stamina = v; }, maxStam });
+if (window.BUILD_INIT) BUILD_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead) });
+if (window.HOME_INIT) HOME_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, toast, beep, camera, noise: (x, z, r) => noiseEvent(x, z, r), noiseBurst, ground: (x, z) => GFX.ground(x, z), day: () => (save.quota && save.quota.day) || 1, calm: () => { fear = 0; fearBoost = 0; }, stam: () => stamina, setStam: v => { stamina = v; }, maxStam, setYaw: v => { yaw = v; }, busy: () => !!(hid || dead) });
 applyUpgrades(); setDoorState('open');
 resize();
 requestAnimationFrame(loop);
