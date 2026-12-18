@@ -1042,6 +1042,7 @@ const fw2 = new THREE.Vector3();
 let ac, scrOn = false, miniCd = 0, fakeCd = 20, cutCd = 0, seenAgo = 99, wasSee = false, termT = 0, lastYaw = 0, turn = 0, px = 0, pz = 0, vx = 0, vz = 0;
 const audio = () => { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); return ac; };
 function shriek(dur, vol) {
+  if (window.SCARE) return SCARE.shriek(dur, vol);
   const a = audio(), t = a.currentTime, out = a.createDynamicsCompressor(); out.connect(a.destination);
   const env = n => { const g = a.createGain(); g.gain.setValueAtTime(n, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); g.connect(out); return g; };
   for (const f of [620, 657, 1240, 87]) { const o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.55, t + dur); l.frequency.value = 31 + f % 17; lg.gain.value = f * 0.12; l.connect(lg).connect(o.frequency); o.connect(env(vol * 0.3)); o.start(t); l.start(t); o.stop(t + dur); l.stop(t + dur); }
@@ -1069,6 +1070,7 @@ function face(c, W, H, k, open, t) {
   for (let i = 0; i < 7; i++) line([[-0.45, my - 0.05 + i * 0.025], [-0.35, my - 0.02 + i * 0.025]], '#150505', 0.01);
 }
 function screamer(ms, vol) {
+  if (window.SCARE) return SCARE.screamer(ms, vol);
   if (scrOn) return; scrOn = true;
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:95;background:#000'; cv.width = 640; cv.height = 360; document.body.appendChild(cv);
   const c = cv.getContext('2d'), t0 = performance.now(); shriek(ms / 1000, vol); if (navigator.vibrate) navigator.vibrate([200, 50, Math.min(700, ms)]);
@@ -1670,6 +1672,8 @@ window.__mp = { lobby, on: () => MP.on, role: () => MP.role, code: () => MP.code
 if (window.ITEMS_INIT) ITEMS_INIT({ THREE, scene, GFX, EXTRA, BLD, P, save, persist, toast, beep, SHED, SAFE_R, ground: (x, z) => GFX.ground(x, z), surface: (x, z) => GFX.surface(x, z), noise: (x, z, r) => noiseEvent(x, z, r), day: () => (save.quota && save.quota.day) || 1, yaw: () => yaw, ent: () => ent, calm: () => { fear = 0; fearBoost = 0; }, batt: () => battery, setBatt: v => { battery = v; }, maxBatt, stam: () => stamina, setStam: v => { stamina = v; }, maxStam });
 if (window.BUILD_INIT) BUILD_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead) });
 if (window.HOME_INIT) HOME_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, toast, beep, camera, noise: (x, z, r) => noiseEvent(x, z, r), noiseBurst, ground: (x, z) => GFX.ground(x, z), day: () => (save.quota && save.quota.day) || 1, calm: () => { fear = 0; fearBoost = 0; }, stam: () => stamina, setStam: v => { stamina = v; }, maxStam, setYaw: v => { yaw = v; }, busy: () => !!(hid || dead) });
+if (window.HORROR_INIT) HORROR_INIT({ scene, camera, P, GFX, EXTRA, BLD, noiseBurst, beep, night: () => (E && E.night) || 0, inside: () => insideCab(P.x, P.z), busy: () => !!(hid || dead || !started), flash: () => flashOn, term: () => termOpen, bump: v => { fearBoost = Math.max(fearBoost, v); } });
+if (window.SCARE) SCARE.warm();
 applyUpgrades(); setDoorState('open');
 resize();
 requestAnimationFrame(loop);
