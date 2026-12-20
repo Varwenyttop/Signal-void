@@ -108,7 +108,7 @@ function openUI(m) { mode = m || 'site'; render(); ov.classList.remove('hide'); 
 function closeUI() { ov.classList.add('hide'); }
 function buildStage() {
   const n = B.stage + 1, s = ST[n]; if (!s || !Object.entries(s.need).every(([k, q]) => has(k) >= q)) return;
-  Object.entries(s.need).forEach(([k, q]) => take(k, q)); B.stage = n; addStage(n); E.persist();
+  Object.entries(s.need).forEach(([k, q]) => take(k, q)); B.stage = n; addStage(n); E.persist(); window.QEVT && QEVT('build'); if (window.MPX && MPX.on()) MPX.send({ t: 'bs', n });
   for (let i = 0; i < 4; i++) setTimeout(() => E.beep(160 + (i % 2) * 40, 0.08, 0.16), i * 180); E.noise(cx, cz, 45);
   E.toast('🏗 Готово: ' + s.n + (n === 6 ? '. Мастерская построена!' : '.'), 4000); render();
 }
@@ -126,5 +126,9 @@ const GOODS = [
 const item = key => { const g = GOODS.find(x => x.k === key); return g ? { n: g.n, d: g.d, use: () => { B.mat[g.k] = (B.mat[g.k] || 0) + g.q; E.persist(); E.toast('📦 На складе стройки: ' + g.n + '. Склад — у чертежа возле участка.', 4500); } } : null; };
 const zone = () => B.stage >= 5 ? { x0: cx - hd + 0.4, x1: cx + hd - 0.4, z0: cz - hw + 0.4, z1: cz + hw - 0.4, door: { x0: cx + hd - 2.6, x1: cx + hd + 0.2, z0: cz - 1.4, z1: cz + 1.4 } } : null;
 const inside = (p, m) => { const z = zone(); m = m || 0; return !!z && p.x > z.x0 - m && p.x < z.x1 + m && p.z > z.z0 - m && p.z < z.z1 + m; };
+if (window.MPX) {
+  const applyTo = n => { if (n > B.stage) { for (let i = B.stage + 1; i <= n; i++) addStage(i); B.stage = n; E.persist(); E.toast('🏗 Мастерская: достроен этап «' + ST[n].n + '»', 4000); E.beep(300, 0.1, 0.1); } };
+  MPX.h.bs = m => applyTo(m.n); MPX.snap.build = () => B.stage; MPX.apply.build = n => { applyTo(n || 0); if (B.stage > (n || 0)) MPX.send({ t: 'bs', n: B.stage }); };
+}
 window.BUILD = { goods: () => GOODS, item, zone, inside, workshop: () => openUI('shop'), open: openUI, mat: B.mat, stage: () => B.stage, isMat: k => MATS.includes(k) };
 };

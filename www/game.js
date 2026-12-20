@@ -345,7 +345,7 @@ function resolve(act) {
     if (it.kind === 'anom') { cr = 25 * T * qf; entTimer += 70; pendingEnt = false; save.quar = (save.quar || 0) + 1; msg = 'Аномалия изолирована. Тут стало тише.'; }
     else { cr = 6 * T; msg = 'Сигнал уничтожен.'; }
   }
-  cr = Math.round(cr); save.credits += cr; save.decoded++; items().splice(items().indexOf(it), 1); selDone = null;
+  cr = Math.round(cr); save.credits += cr; save.decoded++; window.QEVT && QEVT('signal'); items().splice(items().indexOf(it), 1); selDone = null;
   outcome = msg + '\n+◈' + cr; persist(); beep(660, 0.25, 0.1); renderAll();
 }
 document.querySelectorAll('#term .act1').forEach(b => { b.onclick = () => resolve(b.dataset.a); });
@@ -872,6 +872,7 @@ function update(dt) {
   if (surf === 'water') sp *= 0.55;
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
   P.x += (-sy * iy + cy * ix) * sp * dt; P.z += (-cy * iy - sy * ix) * sp * dt;
+  EXTRA.input = { x: ix, y: iy, yaw, sp, moving };
   collide();
   const gy = GFX.ground(P.x, P.z); P.y += (gy - P.y) * Math.min(1, dt * 14);
   if (moving) { bob += dt * (sprinting ? 11 : 7); const k = Math.floor(bob / Math.PI); if (k !== lastStep) { lastStep = k; stepSound(surf); } }
@@ -896,9 +897,10 @@ function update(dt) {
   battery = Math.min(battery, maxBatt());
 
   // signals
-  sigTimer -= dt; if (sigTimer <= 0 && sigs.length < 4) { addSig(); sigTimer = rnd(18, 40); }
-  for (let i = sigs.length - 1; i >= 0; i--) { const s = sigs[i]; s.f += s.v * dt; if (s.f < 40 || s.f > 960) s.v = -s.v; s.life -= dt; if (s.life <= 0) sigs.splice(i, 1); }
-  updatePipeline(dt);
+  const dnB = !!(window.DISHNET && DISHNET.blocked()); sigTimer -= dnB ? 0 : dt; if (sigTimer <= 0 && sigs.length < 4) { addSig(); sigTimer = rnd(18, 40); }
+  for (let i = sigs.length - 1; i >= 0; i--) { const s = sigs[i]; s.f += s.v * dt; if (s.f < 40 || s.f > 960) s.v = -s.v; s.life -= dnB ? 0 : dt; if (s.life <= 0) sigs.splice(i, 1); }
+  if (!dnB) updatePipeline(dt);
+  if (window.DISHNET) DISHNET.term(termOpen, view);
   GFX.scrData.sigs = sigs.map(s => ({ f: s.f / 1000, amp: s.amp })); GFX.scrData.dec = stg('deco').length; GFX.scrData.pipe = [stg('raw').length, stg('fil').length + stg('autofil').length, stg('deco').length, stg('done').length]; GFX.scrData.tune = (+$('tune').value) / 1000;
   if (termOpen) { if (view === 'scan') drawSpec(); else if (view === 'filt') drawFilt(); else if (view === 'deco') drawSpectro(); qT -= dt; if (qT <= 0) { qT = 0.25; updateBars(); renderPipe(); } }
 
@@ -906,7 +908,7 @@ function update(dt) {
   for (const c of crates) { c.g.children[0].rotation.y += dt * 0.6; c.g.position.y = hgt(c.x, c.z); }
 
   // delivery
-  if (carry && Math.hypot(P.x, P.z) < SAFE_R) { save.credits += carry.val; persist(); toast('📦 Посылка доставлена: +◈' + carry.val, 3500); beep(900, 0.2, 0.12); carry = null; }
+  if (carry && Math.hypot(P.x, P.z) < SAFE_R) { save.credits += carry.val; persist(); toast('📦 Посылка доставлена: +◈' + carry.val, 3500); window.QEVT && QEVT('parcel'); beep(900, 0.2, 0.12); carry = null; }
 
   // door / power / hide / weather / alarm
   updateHide(dt);
@@ -1093,7 +1095,7 @@ function screamer(ms, vol) {
   step();
 }
 const mini = () => { if (miniCd <= 0) { miniCd = 45; screamer(450, 0.6); fearBoost = 0.8; } };
-const die0 = die; die = function () { if (dead) return; die0(); if (dead) screamer(1800, 1); else mini(); };
+const die0 = die; die = function () { if (dead) return; die0(); if (dead) { window.QEVT && QEVT('died'); screamer(1800, 1); } else mini(); };
 const up0 = updateEntity;
 updateEntity = function (dt, moving, sprinting) {
   miniCd -= dt; fakeCd -= dt; cutCd -= dt;
@@ -1140,7 +1142,7 @@ function puzzle(len, done) {
   const x = document.createElement('button'); x.className = 'pbtn small'; x.textContent = 'ОТОЙТИ'; x.onclick = () => end(null); o.appendChild(x);
 }
 const q = () => save.quota || (save.quota = { day: 1, got: 0, fails: 0 });
-const need = () => 100 + 60 * (q().day - 1) + 10 * Math.max(0, q().day - 4);
+const need = () => window.QUOTA ? QUOTA.need() : 100 + 60 * (q().day - 1) + 10 * Math.max(0, q().day - 4);
 function sw(b) { b.on = !b.on; b.bulb.material = b.on ? b.glow : b.trim; b.lever.rotation.z = b.on ? 0.9 : 0; beep(b.on ? 500 : 250, 0.1, 0.1); noiseEvent(b.x, b.z, 25); }
 function installNear(near0) { EXTRA.near = p => {
   const h = near0 && near0(p); if (h) return h;
@@ -1166,6 +1168,7 @@ function installTick(tick) { GFX.tick = function (dt, tt, gh, e) {
   if (!started) return;
   if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;color:#fd8;font:12px monospace;text-align:center;text-shadow:0 0 3px #000;white-space:pre'; document.body.appendChild(hud); }
   const Q = q();
+  if (window.QUOTA) QUOTA.tick(e, dt); else {
   if (last !== null && save.credits > last) { const was = Q.got; Q.got += save.credits - last; if (window.__mp) window.__mp.inc(save.credits - last); if (was < need() && Q.got >= need()) toast('✔ Квота дня выполнена', 3500); }
   if (wasNight === false && e.night === true) toast('Темнеет. Квота: ◈' + Math.min(Q.got, need()) + ' из ' + need(), 4000);
   if (wasNight === true && e.night === false) {
@@ -1175,11 +1178,12 @@ function installTick(tick) { GFX.tick = function (dt, tt, gh, e) {
     Q.got = 0; used.clear(); persist();
   }
   wasNight = e.night; last = save.credits;
+  }
   const near = built.find(b => b.on && Math.hypot(P.x - b.x, P.z - b.z) < b.r + 6);
   if (GFX.bLamp) { GFX.bLamp.intensity = near ? 1.4 : 0; if (near) GFX.bLamp.position.set(near.x, near.bulb.position.y + near.g.position.y - 0.2, near.z); }
   if ((t -= dt) > 0) return; t = 0.25;
   let best = null, bd = 1e9; for (const b of built) { const dd = Math.hypot(b.x - P.x, b.z - P.z); if (!used.has(b.n + 't') && dd < bd) { bd = dd; best = b; } }
-  let line = 'День ' + Q.day + ' · Квота ◈' + Q.got + '/' + need();
+  let line = window.QUOTA ? QUOTA.hudLine() : 'День ' + Q.day + ' · Квота ◈' + Q.got + '/' + need();
   if (best) { const rel = Math.atan2(P.x - best.x, P.z - best.z) - yaw; line += '\n' + '↑↖←↙↓↘→↗'[((Math.round(rel / 0.7854) % 8) + 8) % 8] + ' ' + best.name + ' ' + Math.round(bd) + ' м · ◈' + best.pay; }
   hud.textContent = line;
 }; }
@@ -1533,7 +1537,7 @@ function delRemote(id) { const r = MP.rem.get(id); if (r) { scene.remove(r.g); M
 function relay(m, except) { MP.conns.forEach(c => { if (c !== except && c.open) c.send(m); }); }
 function netSend(m) { if (!MP.on) return; if (MP.role === 'host') relay(m); else { const c = MP.conns.get(1); if (c && c.open) c.send(m); } }
 function setBld(n, on) { const b = BLD.built.find(x => x.n === n); if (!b || b.on === on) return; b.on = on; b.bulb.material = on ? b.glow : b.trim; b.lever.rotation.z = on ? 0.9 : 0; if (MP.lastOn) MP.lastOn[BLD.built.indexOf(b)] = on; }
-const needQ = d => 100 + 60 * (d - 1) + 10 * Math.max(0, d - 4);
+const needQ = d => window.QUOTA ? QUOTA.base(d) : 100 + 60 * (d - 1) + 10 * Math.max(0, d - 4);
 function onMsg(m, from) {
   const who = m.id || m.from;
   switch (m.t) {
@@ -1549,14 +1553,15 @@ function onMsg(m, from) {
     case 'q': { const Q = save.quota || (save.quota = { day: 1, got: 0, fails: 0 }); Q.day = m.day; Q.got = m.got; Q.fails = m.fails; break; }
     case 'join': addRemote(m.id); toast('Игрок ' + m.id + ' в игре', 3000); break;
     case 'leave': delRemote(m.id); toast('Игрок ' + m.id + ' вышел', 3000); break;
+    default: if (window.MPX && MPX.h[m.t]) MPX.h[m.t](m, who);
   }
-  if (MP.role === 'host' && ['p', 'c', 'pg', 'bon', 'use', 'inc', 'dead', 'end'].includes(m.t)) relay(m, from);
+  if (MP.role === 'host' && (['p', 'c', 'pg', 'bon', 'use', 'inc', 'dead', 'end'].includes(m.t) || (window.MPX && MPX.h[m.t] && !MPX.hostOnly[m.t]))) relay(m, from);
 }
 function leave(msg) {
   const was = MP.on; try { MP.conns.forEach(c => c.close()); if (MP.peer) MP.peer.destroy(); } catch (e) {}
   MP.conns.clear(); MP.peer = null; for (const id of [...MP.rem.keys()]) delRemote(id);
   if (MP.stash) { const end = save.camp && save.camp.end; save.camp = MP.stash.camp; save.quota = MP.stash.quota; if (end && save.camp) save.camp.end = end; MP.stash = null; }
-  MP.on = false; MP.role = null; MP.lastOn = null; if (MP.hudEl) MP.hudEl.style.display = 'none'; if (MP.chatB) MP.chatB.style.display = 'none'; if (was && msg) toast(msg, 5000);
+  if (window.MPX) for (const f of MPX.leaveH) { try { f(); } catch (e) {} } MP.on = false; MP.role = null; MP.lastOn = null; if (MP.hudEl) MP.hudEl.style.display = 'none'; if (MP.chatB) MP.chatB.style.display = 'none'; if (was && msg) toast(msg, 5000);
 }
 function mpUi() {
   if (!MP.hudEl) {
@@ -1568,10 +1573,10 @@ function mpUi() {
   }
   MP.hudEl.style.display = 'block'; MP.chatB.style.display = 'block'; MP.chatM.style.display = 'none';
 }
-function snapshot() { return { camp: save.camp || { ch: 0, end: null, pro: true, pages: [] }, quota: save.quota || { day: 1, got: 0, fails: 0 }, on: BLD.built.map(b => !!b.on), used: [...BLD.used], gh }; }
+function snapshot() { const xx = {}; if (window.MPX) for (const k in MPX.snap) { try { xx[k] = MPX.snap[k](); } catch (e) {} } return { x: xx, camp: save.camp || { ch: 0, end: null, pro: true, pages: [] }, quota: save.quota || { day: 1, got: 0, fails: 0 }, on: BLD.built.map(b => !!b.on), used: [...BLD.used], gh }; }
 function applyWelcome(w) {
   MP.stash = { camp: save.camp, quota: save.quota }; save.camp = Object.assign({ ch: 0, end: null, pages: [], acted: [] }, JSON.parse(JSON.stringify(w.camp)), { pro: true }); save.quota = Object.assign({ day: 1, got: 0, fails: 0 }, w.quota);
-  BLD.built.forEach((b, i) => setBld(b.n, !!w.on[i])); BLD.used.clear(); w.used.forEach(k => BLD.used.add(k)); gh = w.gh; MP.lastUsed = new Set(BLD.used); MP.lastOn = BLD.built.map(b => !!b.on);
+  if (w.x && window.MPX) for (const k in MPX.apply) { try { MPX.apply[k](w.x[k]); } catch (e) {} } BLD.built.forEach((b, i) => setBld(b.n, !!w.on[i])); BLD.used.clear(); w.used.forEach(k => BLD.used.add(k)); gh = w.gh; MP.lastUsed = new Set(BLD.used); MP.lastOn = BLD.built.map(b => !!b.on);
 }
 function wire(c, hostSide) {
   c.on('data', m => { if (hostSide) { if (m.t === 'hi') return; m.id = c.pid; } onMsg(m, c); });
@@ -1667,6 +1672,7 @@ function mpStep(dt) {
   if ((MP.hudT -= dt) <= 0 && MP.hudEl) { MP.hudT = 1; MP.hudEl.textContent = '👥 ' + (MP.rem.size + 1) + '/4 · код ' + MP.code + (MP.role === 'client' ? ' · гость' : ''); }
 }
 const _u2 = update; update = function (dt) { _u2(dt); mpStep(dt); };
+window.MPX = { h: {}, hostOnly: { fv: 1 }, snap: {}, apply: {}, leaveH: [], send: m => netSend(m), on: () => MP.on, role: () => MP.role, me: () => MP.me };
 window.__mp = { lobby, on: () => MP.on, role: () => MP.role, code: () => MP.code, rem: MP.rem, MP, leave, inc: v => { if (MP.on && v > 0) netSend({ t: 'inc', v }); }, page: n => netSend({ t: 'pg', n, id: MP.me }), end: r => netSend({ t: 'end', r, id: MP.me }), hostStart, joinStart };
 
 if (window.ITEMS_INIT) ITEMS_INIT({ THREE, scene, GFX, EXTRA, BLD, P, save, persist, toast, beep, SHED, SAFE_R, ground: (x, z) => GFX.ground(x, z), surface: (x, z) => GFX.surface(x, z), noise: (x, z, r) => noiseEvent(x, z, r), day: () => (save.quota && save.quota.day) || 1, yaw: () => yaw, ent: () => ent, calm: () => { fear = 0; fearBoost = 0; }, batt: () => battery, setBatt: v => { battery = v; }, maxBatt, stam: () => stamina, setStam: v => { stamina = v; }, maxStam });
@@ -1674,6 +1680,18 @@ if (window.BUILD_INIT) BUILD_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, 
 if (window.HOME_INIT) HOME_INIT({ THREE, scene, GFX, EXTRA, P, save, persist, toast, beep, camera, noise: (x, z, r) => noiseEvent(x, z, r), noiseBurst, ground: (x, z) => GFX.ground(x, z), day: () => (save.quota && save.quota.day) || 1, calm: () => { fear = 0; fearBoost = 0; }, stam: () => stamina, setStam: v => { stamina = v; }, maxStam, setYaw: v => { yaw = v; }, busy: () => !!(hid || dead) });
 if (window.HORROR_INIT) HORROR_INIT({ scene, camera, P, GFX, EXTRA, BLD, noiseBurst, beep, night: () => (E && E.night) || 0, inside: () => insideCab(P.x, P.z), busy: () => !!(hid || dead || !started), flash: () => flashOn, term: () => termOpen, bump: v => { fearBoost = Math.max(fearBoost, v); } });
 if (window.SCARE) SCARE.warm();
+if (window.QUOTA_INIT) QUOTA_INIT({ save, persist, toast, beep });
+const _uE = updateEntity; updateEntity = function (dt, m, s) {
+  if (ent && window.BEASTS && !dead) {
+    const Qg = save.quota || { got: 0 }, gr = Math.min(1, Math.max(0, (Qg.got - need()) / Math.max(1, need())));
+    ent.nf = (1 + Math.min(0.4, save.mon.nights * 0.03)) * (1 + 0.15 * gr);
+    if (ent.state === 'search' && !hid) { const tp = BEASTS.trail().find(p => tt - p.t < 10 && Math.hypot(p.x - ent.g.position.x, p.z - ent.g.position.z) > 4); if (tp && (!ent.goal || (ent.wpT || 0) <= 0.2)) { ent.goal = { x: tp.x, z: tp.z }; ent.wpT = 3; } }
+  }
+  return _uE.apply(this, arguments);
+};
+if (window.BEASTS_INIT) BEASTS_INIT({ scene, camera, P, GFX, EXTRA, pan: (dx, dz) => panOf(dx, dz), noiseBurst, beep, noiseEvent: (x, z, r) => noiseEvent(x, z, r), noises: () => noises, tt: () => tt, night: () => (typeof E.night === 'number' ? E.night : (E.night ? 1 : 0)), insideCab, hgt, collide: (p, r) => collideAt(p, r, false), los: (a, b, c, d2) => losClear(a, b, c, d2), flash: () => flashOn, setFlash: v => { flashOn = v; if (!v) { spot.visible = false; beam.visible = false; } }, batt: () => battery, setBatt: v => { battery = v; }, stam: () => stamina, setStam: v => { stamina = v; }, power: () => power, startBlackout, nearFire, built: () => BLD.built, hid: () => !!hid, dead: () => dead, kill: () => { if (ent) { const h = ent.hunt; ent.hunt = true; die(); if (ent) ent.hunt = h; } else die(); }, screamer: (ms, v) => (window.SCARE ? SCARE.screamer(ms, v) : screamer(ms, v)), bump: v => { fearBoost = Math.max(fearBoost, v); }, main: () => ent, day: () => (save.quota && save.quota.day) || 1, greed: () => { const Qg = save.quota || { got: 0 }; return Math.min(1, Math.max(0, (Qg.got - need()) / Math.max(1, need()))); } });
+if (window.TOWER_INIT) TOWER_INIT({ THREE, scene, GFX, EXTRA, P, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), night: () => (E && E.night) || 0 });
+if (window.DISHNET_INIT) DISHNET_INIT({ THREE, scene, GFX, EXTRA, P, getSave: () => save, persist, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), started: () => started, night: () => (E && E.night) || 0 });
 applyUpgrades(); setDoorState('open');
 resize();
 requestAnimationFrame(loop);

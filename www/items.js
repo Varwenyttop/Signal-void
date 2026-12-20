@@ -86,7 +86,7 @@ function craft(r) {
   if (!atHome()) return E.toast('Крафтить можно у дома, у верстака.');
   if (!Object.entries(r.need).every(([k, n]) => has(k) >= n)) return;
   const free = save.invCap - count() + Object.values(r.need).reduce((a, b) => a + b, 0); if (free < 1) return E.toast('Нет места в рюкзаке.');
-  for (const [k, n] of Object.entries(r.need)) take(k, n); add(r.out, 1); E.persist(); E.beep(520, 0.08, 0.1); setTimeout(() => E.beep(760, 0.1, 0.1), 120); E.toast('Готово: ' + IT[r.out].n); render();
+  for (const [k, n] of Object.entries(r.need)) take(k, n); add(r.out, 1); E.persist(); E.beep(520, 0.08, 0.1); setTimeout(() => E.beep(760, 0.1, 0.1), 120); E.toast('Готово: ' + IT[r.out].n); window.QEVT && QEVT('craft'); render();
 }
 // ---- интерфейс ----
 const ov = document.createElement('div'); ov.className = 'hide'; ov.style.cssText = 'position:fixed;inset:0;z-index:55;background:#020d07ee;color:#8f8;font:15px monospace;display:flex;flex-direction:column;padding:10px 14px;gap:8px;overflow:hidden'; document.body.appendChild(ov);
@@ -115,7 +115,7 @@ const buffEl = document.createElement('div'); buffEl.style.cssText = 'font-size:
 const near0 = E.EXTRA.near;
 E.EXTRA.near = p => {
   let best = null, bd = 1.7; for (const q of props) { if (!q.rest || (q.kind !== 'loot' && q.kind !== 'drop')) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && Math.abs(q.m.position.y - P.y) < 1.6) { bd = d; best = q; } }
-  if (best) return { label: () => 'взять — ' + IT[best.type].n, use: () => { if (IT[best.type].mat) { const bb = save.build = save.build || { stage: 0, mat: {} }; bb.mat = bb.mat || {}; bb.mat[best.type] = (bb.mat[best.type] || 0) + 1; if (best.id && save.loot) save.loot.taken.push(best.id); kill(best); E.persist(); E.beep(480, 0.05, 0.08); return E.toast(IT[best.type].e + ' ' + IT[best.type].n + ' → склад стройки'); } if (count() >= save.invCap) return E.toast('Рюкзак полон.'); add(best.type); if (best.id && save.loot) save.loot.taken.push(best.id); kill(best); E.persist(); E.beep(560, 0.05, 0.08); E.toast(IT[best.type].e + ' ' + IT[best.type].n); } };
+  if (best) return { label: () => 'взять — ' + IT[best.type].n, use: () => { if (IT[best.type].mat) { const bb = save.build = save.build || { stage: 0, mat: {} }; bb.mat = bb.mat || {}; bb.mat[best.type] = (bb.mat[best.type] || 0) + 1; if (best.id && save.loot) save.loot.taken.push(best.id); kill(best); E.persist(); E.beep(480, 0.05, 0.08); window.QEVT && QEVT('loot'); return E.toast(IT[best.type].e + ' ' + IT[best.type].n + ' → склад стройки'); } if (count() >= save.invCap) return E.toast('Рюкзак полон.'); add(best.type); if (best.id && save.loot) save.loot.taken.push(best.id); kill(best); E.persist(); E.beep(560, 0.05, 0.08); window.QEVT && QEVT('loot'); E.toast(IT[best.type].e + ' ' + IT[best.type].n); } };
   return near0 ? near0(p) : null;
 };
 // ---- покадровая логика ----
@@ -133,6 +133,6 @@ E.EXTRA.update = function (dt, p, moving, api) {
   }
   if (buff.st > 0) { buff.st -= dt; E.setStam(E.maxStam()); buffEl.textContent = '🍴 без усталости: ' + Math.ceil(buff.st) + ' с'; } else if (buffEl.textContent) buffEl.textContent = '';
 };
-window.ITEMS = { buff: s => { buff.st = Math.max(buff.st, s); }, name: k => IT[k] ? IT[k].e + ' ' + IT[k].n : k, give, rand: n => { for (let i = 0; i < (n || 1); i++) give(RAW[Math.random() * RAW.length | 0]); }, open: openUI, has, count };
+window.ITEMS = { props: () => props, buff: s => { buff.st = Math.max(buff.st, s); }, name: k => IT[k] ? IT[k].e + ' ' + IT[k].n : k, give, rand: n => { for (let i = 0; i < (n || 1); i++) give(RAW[Math.random() * RAW.length | 0]); }, open: openUI, has, count };
 spawnDay();
 };

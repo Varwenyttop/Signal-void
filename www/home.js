@@ -29,6 +29,7 @@ const C = {
   garden: { n: 'Грядка с зеленью', price: 50, w: 1.4, d: 0.7, d_: 'Раз в день даёт свежий рацион.', mk(g) { bx(g, 1.4, 0.3, 0.7, 0, 0.15, 0, 0x6a4a2e); bx(g, 1.3, 0.04, 0.6, 0, 0.3, 0, 0x3a2a1a); for (let i = 0; i < 6; i++) { const l = bx(g, 0.1, 0.3 + (i % 3) * 0.08, 0.04, -0.5 + i * 0.2, 0.48, (i % 2 ? 0.12 : -0.12), i % 2 ? 0x3a9a3a : 0x2a8a32); l.rotation.z = (i - 2.5) * 0.08; } } },
   bookcase: { n: 'Книжный шкаф', price: 40, w: 1.25, d: 0.42, d_: 'Полки с книгами.', mk(g) { bx(g, 1.25, 1.85, 0.42, 0, 0.925, -0.0, 0x4a3420); for (let r = 0; r < 4; r++) { bx(g, 1.15, 0.03, 0.38, 0, 0.3 + r * 0.45, 0.02, 0x6a4a2e); for (let i = 0; i < 9; i++) bx(g, 0.07, 0.3, 0.26, -0.5 + i * 0.125, 0.47 + r * 0.45, 0.04, [0x8a3a3a, 0x3a5a8a, 0x6a8a3a, 0xc8a850, 0x5a3a6a][(i + r) % 5]); } } },
 };
+let PL = H.placed; const mpOn = () => !!(window.MPX && MPX.on()), isClient = () => mpOn() && MPX.role() === 'client', nid = () => mpOn() ? MPX.me() + ':' + (++H.n) : ++H.n, send = m => { if (mpOn()) MPX.send(m); }, sync = f => send({ t: 'fs', id: f.id, on: !!f.on, bin: f.bin || 0 });
 const KEYS = Object.keys(C);
 const item = k => C[k] ? { n: C[k].n, d: C[k].d_, use: () => { H.stash[k] = (H.stash[k] || 0) + 1; E.persist(); E.toast('🛋 ' + C[k].n + ' на складе дома. Открой 🏠, чтобы поставить.', 4500); } } : null;
 const list = () => KEYS.map(k => ({ k, n: C[k].n, d: C[k].d_, price: C[k].price }));
@@ -69,21 +70,24 @@ function showPanel() {
   const t = document.createElement('span'); t.textContent = C[placing.k].n + ': ведёшь взглядом'; panel.appendChild(t);
   const mkb = (txt, fn) => { const b = document.createElement('button'); b.className = 'pbtn small'; b.textContent = txt; b.style.cssText = 'margin:0;padding:8px 12px;font-size:14px'; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); }); panel.appendChild(b); };
   mkb('↻ ПОВЕРНУТЬ', () => { placing.r = (placing.r + 1) % 4; placing.g.rotation.y = placing.r * Math.PI / 2; });
-  mkb('✔ ПОСТАВИТЬ', () => { if (!placing.ok) return E.toast('Тут не поставить.'); const k = placing.k; H.stash[k]--; if (!H.stash[k]) delete H.stash[k]; const f = { id: ++H.n, k, x: placing.x, z: placing.z, r: placing.r, on: false, bin: 0 }; H.placed.push(f); build(f); E.persist(); E.beep(480, 0.1, 0.1); endPlace(); });
+  mkb('✔ ПОСТАВИТЬ', () => { if (!placing.ok) return E.toast('Тут не поставить.'); const k = placing.k; H.stash[k]--; if (!H.stash[k]) delete H.stash[k]; const f = { id: nid(), k, x: placing.x, z: placing.z, r: placing.r, on: false, bin: 0 }; PL.push(f); build(f); send({ t: 'fp', f }); E.persist(); E.beep(480, 0.1, 0.1); endPlace(); });
   mkb('✕', () => { endPlace(); });
   document.body.appendChild(panel);
 }
 function endPlace() { if (placing) scene.remove(placing.g); placing = null; if (panel) { panel.remove(); panel = null; } }
-function pickUp(f) { unbuild(f); H.placed.splice(H.placed.indexOf(f), 1); H.stash[f.k] = (H.stash[f.k] || 0) + 1; E.persist(); }
+function pickUp(f) { send({ t: 'fk', id: f.id }); unbuild(f); PL.splice(PL.indexOf(f), 1); H.stash[f.k] = (H.stash[f.k] || 0) + 1; E.persist(); }
 // ---- сидение ----
 function sit(f) { sitting = { f }; E.calm(); E.beep(300, 0.1, 0.06); E.toast('Ты сидишь. Двинься, чтобы встать.', 2500); EXTRA.eyeDrop = 0.55; E.setYaw(f.r * Math.PI / 2 + Math.PI); }
 function stand() { if (!sitting) return; const f = sitting.f, a = f.r * Math.PI / 2, dm = dims(f.k, f.r), off = ((f.r & 1) ? dm[0] : dm[1]) / 2 + 0.7; P.x = f.x + Math.sin(a) * off; P.z = f.z + Math.cos(a) * off; EXTRA.eyeDrop = 0; sitting = null; }
 // ---- мусор и пылесос ----
 const trashMats = [0x7a6a50, 0x9a9a8a, 0xb0a070, 0x6a7a8a];
+function addTrash(id, x, z) {
+  const g = new THREE.Group(); for (let i = 0; i < 3; i++) bx(g, 0.05 + Math.random() * 0.07, 0.03 + Math.random() * 0.03, 0.05 + Math.random() * 0.07, (Math.random() - 0.5) * 0.14, 0.02, (Math.random() - 0.5) * 0.14, trashMats[Math.random() * 4 | 0]).rotation.y = Math.random() * 3;
+  g.position.set(x, fy(x, z) + 0.01, z); scene.add(g); trash.push({ g, x, z, id });
+}
 function spawnTrash() {
   const ZS = zones(); for (let t = 0; t < 12; t++) { const Z = ZS[Math.random() * ZS.length | 0], x = Z.x0 + 0.5 + Math.random() * (Z.x1 - Z.x0 - 1), z = Z.z0 + 0.5 + Math.random() * (Z.z1 - Z.z0 - 1); if (Z.door && x > Z.door.x0 && x < Z.door.x1 && z > Z.door.z0 && z < Z.door.z1) continue; if (GFX.boxes.some(b => !b.off && x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25)) continue;
-    const g = new THREE.Group(); for (let i = 0; i < 3; i++) bx(g, 0.05 + Math.random() * 0.07, 0.03 + Math.random() * 0.03, 0.05 + Math.random() * 0.07, (Math.random() - 0.5) * 0.14, 0.02, (Math.random() - 0.5) * 0.14, trashMats[Math.random() * 4 | 0]).rotation.y = Math.random() * 3;
-    g.position.set(x, fy(x, z) + 0.01, z); scene.add(g); trash.push({ g, x, z }); return; }
+    const id = nid(); addTrash(id, x, z); send({ t: 'ft', id, x: +x.toFixed(2), z: +z.toFixed(2) }); return; }
 }
 function giveJunk(n) { const T = ['plastic', 'tincan', 'scrap', 'cloth', 'tape']; let got = 0; for (let i = 0; i < n; i++) { if (window.ITEMS && ITEMS.give(T[Math.random() * T.length | 0])) got++; } return got; }
 function vacStep(f, m, dt) {
@@ -94,7 +98,7 @@ function vacStep(f, m, dt) {
   const blocked = nx < Z.x0 + r || nx > Z.x1 - r || nz < Z.z0 + r || nz > Z.z1 - r || GFX.boxes.some(b => !b.off && nx > b.x0 - r && nx < b.x1 + r && nz > b.z0 - r && nz < b.z1 + r);
   if (blocked) { v.h += 1.2 + Math.random() * 1.8; v.wt = 3; } else { f.x = nx; f.z = nz; }
   m.g.position.set(f.x, fy(f.x, f.z), f.z); m.g.rotation.y = v.h;
-  for (let i = trash.length - 1; i >= 0; i--) { const t = trash[i]; if (Math.hypot(t.x - f.x, t.z - f.z) < 0.28) { scene.remove(t.g); trash.splice(i, 1); f.bin++; E.beep(240, 0.06, 0.05); if (f.bin >= BIN) { f.on = false; applyState(f); E.persist(); E.beep(700, 0.12, 0.08); } } }
+  for (let i = trash.length - 1; i >= 0; i--) { const t = trash[i]; if (Math.hypot(t.x - f.x, t.z - f.z) < 0.28) { scene.remove(t.g); trash.splice(i, 1); f.bin++; send({ t: 'ftx', id: t.id }); sync(f); E.beep(240, 0.06, 0.05); if (f.bin >= BIN) { f.on = false; applyState(f); sync(f); E.persist(); E.beep(700, 0.12, 0.08); } } }
   if ((v.snd -= dt) <= 0) { v.snd = 2.2; E.noise(f.x, f.z, 17); }
   const dp = Math.hypot(P.x - f.x, P.z - f.z); if (dp < 18 && (v.h8 = (v.h8 || 0) + dt) > 0.28) { v.h8 = 0; E.beep(70 + Math.random() * 15, 0.3, 0.05 * (1 - dp / 18)); }
 }
@@ -103,8 +107,8 @@ const hold = {};
 function actionOf(f) {
   const k = f.k, c = C[k];
   if (c.sit) return sitting && sitting.f === f ? { l: 'встать', u: stand } : { l: 'сесть — ' + c.n, u: () => sit(f) };
-  if (k === 'vacuum') return f.bin > 0 && !f.on ? { l: 'опорожнить пылесос (мусор: ' + f.bin + ')', u: () => { const n = giveJunk(f.bin); f.bin = 0; E.persist(); E.beep(420, 0.1, 0.08); E.toast(n ? 'Из пылесоса: ' + n + ' предм. в рюкзак' : 'Рюкзак полон.'); } } : { l: f.on ? 'выключить пылесос' : 'включить пылесос', u: () => { f.on = !f.on; applyState(f); E.persist(); E.beep(f.on ? 520 : 300, 0.1, 0.08); } };
-  if (k === 'lamp' || k === 'heater' || k === 'tv' || k === 'radio') return { l: (f.on ? 'выключить — ' : 'включить — ') + c.n, u: () => { f.on = !f.on; applyState(f); E.persist(); E.beep(f.on ? 600 : 350, 0.08, 0.08); } };
+  if (k === 'vacuum') return f.bin > 0 && !f.on ? { l: 'опорожнить пылесос (мусор: ' + f.bin + ')', u: () => { const n = giveJunk(f.bin); f.bin = 0; sync(f); E.persist(); E.beep(420, 0.1, 0.08); E.toast(n ? 'Из пылесоса: ' + n + ' предм. в рюкзак' : 'Рюкзак полон.'); } } : { l: f.on ? 'выключить пылесос' : 'включить пылесос', u: () => { f.on = !f.on; applyState(f); sync(f); E.persist(); E.beep(f.on ? 520 : 300, 0.1, 0.08); } };
+  if (k === 'lamp' || k === 'heater' || k === 'tv' || k === 'radio') return { l: (f.on ? 'выключить — ' : 'включить — ') + c.n, u: () => { f.on = !f.on; applyState(f); sync(f); E.persist(); E.beep(f.on ? 600 : 350, 0.08, 0.08); } };
   if (k === 'fridge') return { l: 'открыть холодильник', u: () => { const d = E.day(); if (f.fd === d) return E.toast('Пока пусто. Завтра снова будет еда.'); if (!window.ITEMS || ITEMS.count() + 2 > E.save.invCap) return E.toast('Рюкзак полон.'); f.fd = d; ITEMS.give('can'); ITEMS.give('water'); if (Math.random() < 0.3) ITEMS.give('ration'); E.persist(); E.beep(420, 0.1, 0.08); E.toast('🥫💧 Еда из холодильника'); } };
   if (k === 'coffee') return { l: 'сварить кофе', u: () => { const t = performance.now(); if (f.cd && t < f.cd) return E.toast('Кофемашина греется.'); f.cd = t + 45000; if (window.ITEMS && ITEMS.buff) ITEMS.buff(90); E.noise(f.x, f.z, 15); E.beep(180, 0.5, 0.08); E.toast('☕ Бодрость: 90 секунд без усталости'); } };
   if (k === 'workbench') return { l: 'работать за верстаком', u: () => window.BUILD && BUILD.workshop() };
@@ -117,7 +121,7 @@ EXTRA.near = p => {
   if (!placing && !E.busy()) {
     let best = null, bd = 1.8; for (const [, m] of meshes) { const f = m.f; if (C[f.k].flat) continue; const [w, d] = dims(f.k, f.r), dx = Math.max(Math.abs(p.x - f.x) - w / 2, 0), dz = Math.max(Math.abs(p.z - f.z) - d / 2, 0), dist = Math.hypot(dx, dz); if (dist < bd && actionOf(f)) { bd = dist; best = f; } }
     let tb = null, td = 1.2; for (const t of trash) { const d = Math.hypot(t.x - p.x, t.z - p.z); if (d < td) { td = d; tb = t; } }
-    if (tb && (!best || td < bd)) return { label: () => 'подобрать мусор', use: () => { scene.remove(tb.g); trash.splice(trash.indexOf(tb), 1); const n = giveJunk(1); E.beep(300, 0.05, 0.06); E.toast(n ? 'Мусор собран (в рюкзак: полезная мелочь)' : 'Рюкзак полон.'); } };
+    if (tb && (!best || td < bd)) return { label: () => 'подобрать мусор', use: () => { scene.remove(tb.g); trash.splice(trash.indexOf(tb), 1); send({ t: 'ftx', id: tb.id }); const n = giveJunk(1); E.beep(300, 0.05, 0.06); E.toast(n ? 'Мусор собран (в рюкзак: полезная мелочь)' : 'Рюкзак полон.'); } };
     if (best) { const f = best, a = actionOf(f); return { label: () => actionOf(f).l, use: () => actionOf(f).u() }; }
   }
   return near0 ? near0(p) : null;
@@ -132,9 +136,9 @@ function render() {
   const row = (e, name, desc, btns) => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<b>' + name + '</b><span class="d">' + (desc || '') + '</span>'; btns.forEach(([t, fn]) => { const b = document.createElement('button'); b.className = 'pbtn'; b.textContent = t; b.onclick = fn; r.appendChild(b); }); body.appendChild(r); };
   sec('СКЛАД МЕБЕЛИ (заказывай в магазине, раздел ДОМ)'); const sk = Object.keys(H.stash); if (!sk.length) { const d = document.createElement('div'); d.style.opacity = 0.7; d.textContent = 'Пусто.'; body.appendChild(d); }
   sk.forEach(k => row(0, C[k].n + ' ×' + H.stash[k], C[k].d_, [['поставить', () => startPlace(k)]]));
-  sec('СТОИТ В ДОМЕ'); if (!H.placed.length) { const d = document.createElement('div'); d.style.opacity = 0.7; d.textContent = 'Пока ничего.'; body.appendChild(d); }
-  H.placed.forEach(f => { const locked = f.k === 'chest' && Object.keys(H.chest).length; row(0, C[f.k].n, f.k === 'vacuum' ? 'мусор в баке: ' + f.bin + '/' + BIN : '', locked ? [] : [['убрать', () => { pickUp(f); render(); }]]); });
-  const hasChest = H.placed.some(f => f.k === 'chest');
+  sec('СТОИТ В ДОМЕ'); if (!PL.length) { const d = document.createElement('div'); d.style.opacity = 0.7; d.textContent = 'Пока ничего.'; body.appendChild(d); }
+  PL.forEach(f => { const locked = f.k === 'chest' && Object.keys(H.chest).length; row(0, C[f.k].n, f.k === 'vacuum' ? 'мусор в баке: ' + f.bin + '/' + BIN : '', locked ? [] : [['убрать', () => { pickUp(f); render(); }]]); });
+  const hasChest = PL.some(f => f.k === 'chest');
   if (hasChest) {
     const inv = E.save.inv, ct = H.chest, total = Object.values(ct).reduce((a, b) => a + b, 0); sec('ЯЩИК: ' + total + '/' + CHEST_CAP + ' · в нём'); const ck = Object.keys(ct); if (!ck.length) { const d = document.createElement('div'); d.style.opacity = 0.7; d.textContent = 'Пусто.'; body.appendChild(d); }
     ck.forEach(k => row(0, (window.ITEMS && ITEMS.name ? ITEMS.name(k) : k) + ' ×' + ct[k], '', [['взять', () => { if (ITEMS.count() >= E.save.invCap) return E.toast('Рюкзак полон.'); ct[k]--; if (!ct[k]) delete ct[k]; inv[k] = (inv[k] || 0) + 1; E.persist(); render(); }]]));
@@ -157,11 +161,12 @@ EXTRA.update = function (dt, p, moving, api) {
     placing.g.position.set(placing.x, fy(placing.x, placing.z), placing.z); ghostMat.color.set(placing.ok ? 0x44ff88 : 0xff4444);
   }
   if (sitting) { const f = sitting.f; if (moving || E.busy()) stand(); else { P.x = f.x; P.z = f.z; E.setStam(Math.min(E.maxStam(), E.stam() + 28 * dt)); if ((htT += dt) > 1) { htT = 0; E.calm(); } } }
-  if ((trashT -= dt) <= 0) { trashT = 40 + Math.random() * 40; if (trash.length < 10 && H.placed.length) spawnTrash(); }
+  if ((trashT -= dt) <= 0) { trashT = 40 + Math.random() * 40; if (!isClient() && trash.length < 10 && PL.length) spawnTrash(); }
   let emit = [];
   for (const [, m] of meshes) {
     const f = m.f, k = f.k;
-    if (k === 'vacuum' && f.on) vacStep(f, m, dt);
+    if (k === 'vacuum' && f.on && !isClient()) { vacStep(f, m, dt); if (mpOn() && (m.fvT = (m.fvT || 0) - dt) <= 0) { m.fvT = 0.25; send({ t: 'fv', id: f.id, x: +f.x.toFixed(2), z: +f.z.toFixed(2), h: m.v ? +m.v.h.toFixed(2) : 0 }); } }
+    if (k === 'vacuum' && f.on && isClient() && m.tgt) { const kk = Math.min(1, dt * 6); f.x += (m.tgt.x - f.x) * kk; f.z += (m.tgt.z - f.z) * kk; m.g.position.set(f.x, fy(f.x, f.z), f.z); m.g.rotation.y = m.tgt.h; const dp = Math.hypot(P.x - f.x, P.z - f.z); if (dp < 18 && (m.hum = (m.hum || 0) + dt) > 0.28) { m.hum = 0; E.beep(70 + Math.random() * 15, 0.3, 0.05 * (1 - dp / 18)); } }
     if (k === 'aquarium' && m.o.fish) m.o.fish.forEach((b, i) => { b.position.x = Math.sin(now * (0.5 + i * 0.25) + i * 2) * 0.4; b.position.z = Math.cos(now * 0.4 + i) * 0.1; b.rotation.y = Math.cos(now * (0.5 + i * 0.25) + i * 2) > 0 ? 0 : Math.PI; });
     if (f.on) {
       const dp = Math.hypot(P.x - f.x, P.z - f.z);
@@ -173,6 +178,19 @@ EXTRA.update = function (dt, p, moving, api) {
   }
   emit.sort((a, b) => a.d - b.d); lights.forEach((L, i) => { const e = emit[i]; if (!e) { L.intensity = 0; return; } const c = C[e.f.k].light; L.color.set(c[0]); L.position.set(e.f.x, fy(e.f.x, e.f.z) + e.y, e.f.z); L.intensity = c[1] * (e.f.k === 'tv' ? 0.7 + Math.random() * 0.5 : 1); });
 };
-H.placed.forEach(build);
+PL.forEach(build);
+function clearAll() { for (const m of [...meshes.values()]) unbuild(m.f); for (const t of trash) scene.remove(t.g); trash.length = 0; }
+if (window.MPX) {
+  const byId = id => PL.find(x => x.id === id);
+  MPX.h.fp = m => { if (byId(m.f.id)) return; PL.push(m.f); build(m.f); };
+  MPX.h.fk = m => { const f = byId(m.id); if (!f) return; unbuild(f); PL.splice(PL.indexOf(f), 1); };
+  MPX.h.fs = m => { const f = byId(m.id); if (!f) return; f.on = m.on; f.bin = m.bin; applyState(f); };
+  MPX.h.fv = m => { const mm = meshes.get(m.id); if (mm) mm.tgt = { x: m.x, z: m.z, h: m.h }; };
+  MPX.h.ft = m => { if (!trash.some(t => t.id === m.id)) addTrash(m.id, m.x, m.z); };
+  MPX.h.ftx = m => { const i = trash.findIndex(t => t.id === m.id); if (i >= 0) { scene.remove(trash[i].g); trash.splice(i, 1); } };
+  MPX.snap.home = () => ({ placed: PL, trash: trash.map(t => ({ id: t.id, x: t.x, z: t.z })) });
+  MPX.apply.home = s => { clearAll(); PL = []; ((s && s.placed) || []).forEach(f => { PL.push(f); build(f); }); ((s && s.trash) || []).forEach(t => addTrash(t.id, t.x, t.z)); };
+  MPX.leaveH.push(() => { clearAll(); PL = H.placed; PL.forEach(build); });
+}
 window.HOME = { item, list, open: openUI, catalog: k => C[k] };
 };

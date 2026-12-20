@@ -1,1 +1,1 @@
-window.APP_VER='dev';
+window.APP_VER='2.0.0';
