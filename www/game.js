@@ -572,7 +572,7 @@ function haunt(dt, d, dot, pIn) {
   switch (ent.act) {
     case 'roof': if (ent.at > ent.n * rnd(0.3, 0.5)) { ent.n++; noiseBurst(75, 1, 'lowpass', 0.22, 1, Math.sin(ent.n * 0.7) * ent.side); if (ent.n > 6) { ent.scares++; fearBoost = 0.35; vanish(); } } break;
     case 'rattle': if (ent.at > ent.n * 0.13) { ent.n++; door.shake = 0.5; noiseBurst(900, 6, 'bandpass', 0.08, 0.5, panOf(-P.x, 3.7 - P.z)); if (ent.n === 12) { ent.t = 0; } if (ent.n > 12 && ent.at > 4) { noiseBurst(90, 1, 'lowpass', 0.5, 1, 0); door.shake = 1; sting(0.5); vanish(); } } break;
-    case 'mimic': if (!ent.n && ent.react < 0.6) { VOICE.play('mon' + (Math.random() * 4 | 0), 0.55); ent.scares++; vanish(); break; } if (ent.at > ent.n * 0.5) { beep([420, 392, 330, 311, 262, 247][ent.n] || 200, 0.4, 0.07); if (++ent.n > 5) { ent.scares++; vanish(); } } break;
+    case 'mimic': if (!ent.n && ent.react < 0.6) { VOICE.play('mon' + (Math.random() * 8 | 0), 0.55); ent.scares++; vanish(); break; } if (ent.at > ent.n * 0.5) { beep([420, 392, 330, 311, 262, 247][ent.n] || 200, 0.4, 0.07); if (++ent.n > 5) { ent.scares++; vanish(); } } break;
     case 'breath': if (ent.at > 1.5 + ent.n * 1.1) { ent.n++; noiseBurst(650, 2, 'bandpass', 0.9, 0.1 + ent.n * 0.1, ent.side * 0.9); if (ent.n > 2) { sting(0.45); vanish(); } } break;
     case 'lights': if (ent.at > 2.6) { noiseBurst(2200, 8, 'bandpass', 0.6, 0.35, 0); ent.scares++; fearBoost = 0.4; vanish(); } break;
     case 'rush': case 'crawl': { const v = ent.act === 'rush' ? (ent.at < 1.2 ? 0 : 11) : (ent.at % 1.6 < 0.5 ? 7 : 0), k = Math.min(1, v * dt / d); g.position.x += (P.x - g.position.x) * k; g.position.z += (P.z - g.position.z) * k; g.position.y = hgt(g.position.x, g.position.z); if (d < 2.6) { sting(0.9); vanish(); } else if (ent.at > 9) vanish(); break; }
@@ -985,7 +985,7 @@ const NEW = {
   sos: { as: 'coords', n: 'СИГНАЛ БЕДСТВИЯ', t: ['··· ——— ···', 'МЫ У ВЫШКИ. БАТАРЕИ НА ИСХОДЕ'], s: [900, 900, 900, 450, 450], fx: () => { spawnCrate(1.5); return 'На карте появился луч посылки.'; } },
   pulse: { as: 'data', n: 'РЕЗОНАНСНЫЙ ИМПУЛЬС', t: ['ПИК · ПИК · ПИК', 'СЕТЬ ОТВЕЧАЕТ НАПРЯЖЕНИЕМ'], s: [200, 400, 800, 1600], fx: () => { battery = maxBatt(); stamina = maxStam(); return 'Фонарь и силы восстановлены.'; } },
   storm: { as: 'data', n: 'ГРОЗОВОЙ ФРОНТ', t: ['ДАВЛЕНИЕ ПАДАЕТ', 'ОСАДКИ НАД СЕКТОРОМ'], s: [120, 90, 150, 70], fx: () => { weather.target = 1; weather.next = 120; GFX.lightning(); return 'Небо стремительно затягивает.'; } },
-  mimic: { as: 'anom', n: 'ЧУЖОЙ ГОЛОС', t: ['ЭТО Я. ЭТО Я. ОТКРОЙ.', 'ТЕМБР СОВПАДАЕТ С ВАШИМ'], s: [330, 311, 180, 330], fx: () => { setTimeout(() => VOICE.play('mon' + (Math.random() * 4 | 0)), 2500); return ''; } }
+  mimic: { as: 'anom', n: 'ЧУЖОЙ ГОЛОС', t: ['ЭТО Я. ЭТО Я. ОТКРОЙ.', 'ТЕМБР СОВПАДАЕТ С ВАШИМ'], s: [330, 311, 180, 330], fx: () => { setTimeout(() => VOICE.play('mon' + (Math.random() * 8 | 0)), 2500); return ''; } }
 };
 for (const k in NEW) BASE[k] = 22;
 const add0 = addSig; addSig = function () { add0.apply(this, arguments); if (Math.random() < 0.5) { const k = Object.keys(NEW); sigs[sigs.length - 1].kind = k[Math.random() * k.length | 0]; } };
@@ -1166,7 +1166,7 @@ let hud, last = null, wasNight = null, t = 0;
 function installTick(tick) { GFX.tick = function (dt, tt, gh, e) {
   tick.apply(this, arguments);
   if (!started) return;
-  if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;color:#fd8;font:12px monospace;text-align:center;text-shadow:0 0 3px #000;white-space:pre'; document.body.appendChild(hud); }
+  if (!hud) { hud = document.createElement('div'); hud.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;color:#fd8;font:11px monospace;text-align:center;text-shadow:0 0 3px #000;white-space:pre;max-width:40%'; document.body.appendChild(hud); }
   const Q = q();
   if (window.QUOTA) QUOTA.tick(e, dt); else {
   if (last !== null && save.credits > last) { const was = Q.got; Q.got += save.credits - last; if (window.__mp) window.__mp.inc(save.credits - last); if (was < need() && Q.got >= need()) toast('✔ Квота дня выполнена', 3500); }
@@ -1288,7 +1288,7 @@ const SFX = [() => hiss(200, 900, 3.2, 0.12), () => tone(80, 55, 1.6, 0.08, 'saw
 let sc = 40, hud, amb = 25, mc = 12, hb = 0;
 const tk = GFX.tick; GFX.tick = function (dt, tt, gh, e) {
   tk.apply(this, arguments); if (!started || cineOn) return; sc -= dt;
-  if (!hud) hud = el('div', 'position:fixed;top:4px;left:12px;z-index:5;pointer-events:none;color:#9fd;font:11px monospace;max-width:38%;text-shadow:0 0 3px #000', document.body);
+  if (!hud) hud = el('div', 'position:fixed;top:4px;left:12px;z-index:5;pointer-events:none;color:#9fd;font:11px monospace;max-width:29%;text-shadow:0 0 3px #000', document.body);
   const C = camp(), day = (save.quota && save.quota.day) || 1;
   const pg = (C.pages || []).length, bun = BLD.built.find(x => x.name === 'БУНКЕР-АРХИВ'); C.acted = C.acted || [];
   for (const b of BLD.built) if (b.on && !C.acted.includes(b.n)) { C.acted.push(b.n); persist(); }
@@ -1327,7 +1327,7 @@ const u1 = updateEntity; updateEntity = function (dt, m, s) {
   u1(dt, m, s); mc -= dt; hb -= dt; if (!ent || dead || ent.gone || cineOn) return;
   const d = Math.hypot(P.x - ent.g.position.x, P.z - ent.g.position.z);
   if (d < 26 && hb <= 0) { thump(1 - d / 26); hb = 1.0 - 0.6 * (1 - d / 26); }
-  if (mc <= 0 && d < 38 && !hid) { mc = ent.state === 'chase' ? rnd2(7, 12) : rnd2(16, 36); VOICE.play('mon' + (Math.random() * 16 | 0), Math.min(1, 1.1 - d / 45)); }
+  if (mc <= 0 && d < 38 && !hid) { mc = ent.state === 'chase' ? rnd2(7, 12) : rnd2(16, 36); VOICE.play('mon' + (Math.random() * 32 | 0), Math.min(1, 1.1 - d / 45)); }
 };
 // ---------- титульный экран ----------
 const title = el('div', 'position:fixed;inset:0;z-index:89;background:#000', document.body), tc = el('canvas', 'width:100%;height:100%', title), g2 = tc.getContext('2d'), bx = el('div', 'position:absolute;left:0;right:0;bottom:8%;text-align:center', title); tc.width = 640; tc.height = 360;
@@ -1690,6 +1690,7 @@ const _uE = updateEntity; updateEntity = function (dt, m, s) {
   return _uE.apply(this, arguments);
 };
 if (window.BEASTS_INIT) BEASTS_INIT({ scene, camera, P, GFX, EXTRA, pan: (dx, dz) => panOf(dx, dz), noiseBurst, beep, noiseEvent: (x, z, r) => noiseEvent(x, z, r), noises: () => noises, tt: () => tt, night: () => (typeof E.night === 'number' ? E.night : (E.night ? 1 : 0)), insideCab, hgt, collide: (p, r) => collideAt(p, r, false), los: (a, b, c, d2) => losClear(a, b, c, d2), flash: () => flashOn, setFlash: v => { flashOn = v; if (!v) { spot.visible = false; beam.visible = false; } }, batt: () => battery, setBatt: v => { battery = v; }, stam: () => stamina, setStam: v => { stamina = v; }, power: () => power, startBlackout, nearFire, built: () => BLD.built, hid: () => !!hid, dead: () => dead, kill: () => { if (ent) { const h = ent.hunt; ent.hunt = true; die(); if (ent) ent.hunt = h; } else die(); }, screamer: (ms, v) => (window.SCARE ? SCARE.screamer(ms, v) : screamer(ms, v)), bump: v => { fearBoost = Math.max(fearBoost, v); }, main: () => ent, day: () => (save.quota && save.quota.day) || 1, greed: () => { const Qg = save.quota || { got: 0 }; return Math.min(1, Math.max(0, (Qg.got - need()) / Math.max(1, need()))); } });
+if (window.SFX_INIT) SFX_INIT({ THREE, scene, camera, P, GFX, EXTRA, hgt, toast, night: () => (typeof E.night === 'number' ? E.night : (E.night ? 1 : 0)), fear: () => fear, inCab: insideCab, term: () => termOpen, hid: () => !!hid, dead: () => dead, started: () => started, main: () => ent, day: () => (save.quota && save.quota.day) || 1, bump: v => { fearBoost = Math.max(fearBoost, v); }, busy: () => !!(hid || dead || !started) });
 if (window.TOWER_INIT) TOWER_INIT({ THREE, scene, GFX, EXTRA, P, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), night: () => (E && E.night) || 0 });
 if (window.DISHNET_INIT) DISHNET_INIT({ THREE, scene, GFX, EXTRA, P, getSave: () => save, persist, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), started: () => started, night: () => (E && E.night) || 0 });
 applyUpgrades(); setDoorState('open');

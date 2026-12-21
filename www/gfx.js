@@ -363,11 +363,11 @@ void main(){
   function pineGeo() {
     const L = [part(new THREE.CylinderGeometry(0.14, 0.42, 9.5, 9, 4), { p: [0, 4.75, 0], j: 0.04, c: 0x4a3623 })];
     root(L, 6, 0.4, 1.3, 0x4a3623);
-    for (let i = 0; i < 13; i++) {
-      const t = i / 12, y = 1.3 + i * 0.68, r = 3.0 - t * 2.55, c = hsl(0.36 + rr() * 0.03, 0.45, 0.09 + rr() * 0.05);
+    for (let i = 0; i < 11; i++) {
+      const t = i / 10, y = 1.3 + i * 0.82, r = 3.0 - t * 2.55, c = hsl(0.36 + rr() * 0.03, 0.45, 0.09 + rr() * 0.05);
       L.push(part(new THREE.ConeGeometry(Math.max(0.4, r), 1.9, 16, 2), { p: [0, y + 0.95, 0], r: [0, rr() * 6, 0], j: 0.26, c }));
       L.push(part(new THREE.ConeGeometry(Math.max(0.45, r) * 1.22, 0.9, 14, 1), { p: [0, y + 0.35, 0], r: [0.05, rr() * 6, 0.05], j: 0.32, c: hsl(0.35 + rr() * 0.03, 0.42, 0.07 + rr() * 0.04) }));
-      if (i < 10) for (let k = 0; k < 4; k++) { const a = rr() * 6.283, d = Math.max(0.6, r) * 0.85; L.push(part(new THREE.CylinderGeometry(0.015, 0.05, d * 0.9, 4), { p: [Math.cos(a) * d * 0.5, y + 0.5, Math.sin(a) * d * 0.5], r: [Math.sin(a) * 1.35, 0, -Math.cos(a) * 1.35], c: 0x3d2c1c })); }
+      if (i < 8) for (let k = 0; k < 2; k++) { const a = rr() * 6.283, d = Math.max(0.6, r) * 0.85; L.push(part(new THREE.CylinderGeometry(0.015, 0.05, d * 0.9, 4), { p: [Math.cos(a) * d * 0.5, y + 0.5, Math.sin(a) * d * 0.5], r: [Math.sin(a) * 1.35, 0, -Math.cos(a) * 1.35], c: 0x3d2c1c })); }
     }
     L.push(part(new THREE.ConeGeometry(0.12, 1.2, 5), { p: [0, 10.1, 0], c: hsl(0.36, 0.4, 0.1) }));
     return merge(L);
@@ -409,7 +409,7 @@ void main(){
       for (let k = 0; k < 2; k++) { const b2 = a + (k ? 0.8 : -0.8); L.push(part(new THREE.CylinderGeometry(0.01, 0.035, len * 0.5, 4), { p: [bx * 2 + Math.cos(b2) * 0.3, y + len * 0.7, bz * 2 + Math.sin(b2) * 0.3], r: [Math.sin(b2) * 1.1, 0, -Math.cos(b2) * 1.1], c: 0x5a534d })); } }
     return merge(L);
   }
-  const bushGeo = (() => { const L = []; for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283; L.push(part(new THREE.IcosahedronGeometry(rs(0.28, 0.5), 1), { p: [Math.cos(a) * (0.3 + (i % 2) * 0.3), 0.4 + rs(0, 0.25), Math.sin(a) * (0.3 + (i % 2) * 0.3)], j: 0.2, c: hsl(0.25 + rr() * 0.1, 0.5, 0.1 + rr() * 0.07) })); } return merge(L); })();
+  const bushGeo = (() => { const L = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; L.push(part(new THREE.IcosahedronGeometry(rs(0.28, 0.5), 1), { p: [Math.cos(a) * (0.3 + (i % 2) * 0.3), 0.4 + rs(0, 0.25), Math.sin(a) * (0.3 + (i % 2) * 0.3)], j: 0.2, c: hsl(0.25 + rr() * 0.1, 0.5, 0.1 + rr() * 0.07) })); } return merge(L); })();
   const rockA = merge([part(new THREE.IcosahedronGeometry(1, 3), { j: 0.34, s: [1, 0.8, 1.1] }), part(new THREE.IcosahedronGeometry(0.45, 2), { p: [0.95, -0.25, 0.3], j: 0.2 }), part(new THREE.IcosahedronGeometry(0.3, 2), { p: [-0.8, -0.35, -0.6], j: 0.18 })]), rockB = merge([part(new THREE.DodecahedronGeometry(1, 3), { j: 0.3, s: [1.1, 0.7, 0.95] }), part(new THREE.DodecahedronGeometry(0.4, 2), { p: [-0.9, -0.3, 0.4], j: 0.18 })]);
   const stumpG = (() => { const L = [part(new THREE.CylinderGeometry(0.4, 0.5, 0.6, 12, 2), { p: [0, 0.3, 0], j: 0.07, c: 0x4a3623 }), part(new THREE.CylinderGeometry(0.34, 0.34, 0.02, 12), { p: [0, 0.61, 0], c: 0x9a7a52 })]; root(L, 5, 0.42, 0.7, 0x4a3623); return merge(L); })();
   const logG = (() => { const L = [part(new THREE.CylinderGeometry(0.28, 0.32, 4, 10, 3), { p: [0, 0.3, 0], r: [0, 0, Math.PI / 2], j: 0.05, c: 0x4a3623 }), part(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 10), { p: [2.0, 0.3, 0], r: [0, 0, Math.PI / 2], c: 0x9a7a52 })]; for (let k = 0; k < 3; k++) L.push(part(new THREE.CylinderGeometry(0.03, 0.07, 0.6, 5), { p: [-1.2 + k * 1.1, 0.62, (k % 2 ? 0.1 : -0.1)], r: [(k % 2 ? 0.8 : -0.8), 0, 0.3], c: 0x4a3623 })); return merge(L); })();
@@ -586,7 +586,7 @@ void main(){
   const logList = [];
   const LOGH = 0.3, LOGR = 0.15;
   function logCyl(axis, c, a, b, y) {
-    const len = b - a, g = new THREE.CylinderGeometry(LOGR * (0.97 + rr() * 0.06), LOGR * (0.97 + rr() * 0.06), len, 8, 1);
+    const len = b - a, g = new THREE.CylinderGeometry(LOGR * (0.97 + rr() * 0.06), LOGR * (0.97 + rr() * 0.06), len, 6, 1);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.2, uv.getY(i) * len * 0.55 + rr() * 0);
     g.rotateY(rr() * 6.28);
     const mid = (a + b) / 2, yy = y + (rr() - 0.5) * 0.012;
@@ -742,7 +742,7 @@ void main(){
       blk(5.95, 1.7, -1.6, 1.3, 3.4, 1.8); blk(5.95, 4.8, -1.6, 0.9, 2.8, 1.2);
       blk(5.95, 6.3, -1.6, 1.3, 0.14, 1.6); blk(5.95, 6.42, -1.6, 1.1, 0.1, 1.4);
       blk(5.45, 1.4, -1.6, 0.9, 0.2, 2.0); blk(5.2, 0.4, -1.6, 0.5, 0.8, 1.9);
-      const cm = new THREE.Mesh(merge(CL), new THREE.MeshStandardMaterial({ map: TX.stone, bumpMap: TX.stone, bumpScale: 2, roughness: 1, vertexColors: true })); cm.castShadow = cm.receiveShadow = true; scene.add(cm);
+      const cm = new THREE.Mesh(merge(CL), new THREE.MeshStandardMaterial({ map: TX.stone, bumpMap: TX.stone, bumpScale: 2, roughness: 1, vertexColors: true })); cm.castShadow = false; cm.receiveShadow = true; scene.add(cm);
       cyl(0.2, 0.22, 0.4, 10, concMat, 5.95, 6.65, -1.6); cyl(0.28, 0.28, 0.06, 10, darkMat, 5.95, 6.88, -1.6);
       for (const [dx, dz] of [[-0.35, -0.5], [0.35, -0.5], [-0.35, 0.5], [0.35, 0.5]]) cyl(0.02, 0.02, 0.3, 4, darkMat, 5.95 + dx, 6.72, -1.6 + dz);
       colBox(5.0, -2.5, 6.5, -0.7);
@@ -1335,13 +1335,19 @@ void main(){ vec3 c = texture2D(tSrc, vUv).rgb * 0.227027;
   c += (texture2D(tSrc, vUv + uDir * 3.0).rgb + texture2D(tSrc, vUv - uDir * 3.0).rgb) * 0.054054;
   c += (texture2D(tSrc, vUv + uDir * 4.0).rgb + texture2D(tSrc, vUv - uDir * 4.0).rgb) * 0.016216;
   gl_FragColor = vec4(c, 1.0); }` });
+  const rayMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+    uniforms: { tSrc: { value: null }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) } }, vertexShader: VS,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tSrc; uniform vec3 uSun;
+void main(){ vec2 d = (uSun.xy - vUv) * (0.9 / 16.0); vec2 p = vUv; float w = 1.0; vec3 acc = vec3(0.0);
+  for (int i = 0; i < 16; i++) { p += d; acc += texture2D(tSrc, p).rgb * w; w *= 0.94; }
+  gl_FragColor = vec4(acc * (1.0 / 16.0), 1.0); }` });
   const passQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brightMat); passQuad.frustumCulled = false; passScene.add(passQuad);
   const postMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { tDiffuse: { value: null }, tB1: { value: null }, tB2: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: GFX.uTime, uFear: { value: 0 }, uBloom: { value: 1 }, uExp: { value: 1.1 },
+    uniforms: { tDiffuse: { value: null }, tB1: { value: null }, tB2: { value: null }, tRay: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: GFX.uTime, uFear: { value: 0 }, uBloom: { value: 1 }, uExp: { value: 1.1 },
       uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRayCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSharp: { value: 0 }, uWarm: { value: 0 } },
     vertexShader: VS,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse, tB1, tB2; uniform vec2 uRes; uniform float uTime, uFear, uBloom, uExp, uSharp, uWarm; uniform vec3 uSun, uRayCol;
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse, tB1, tB2, tRay; uniform vec2 uRes; uniform float uTime, uFear, uBloom, uExp, uSharp, uWarm; uniform vec3 uSun, uRayCol;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
 void main(){
   vec2 uv = vUv, c = uv - 0.5; float r2 = dot(c, c);
@@ -1357,9 +1363,7 @@ void main(){
     vec3 b = texture2D(tB1, uv).rgb * 0.65 + texture2D(tB2, uv).rgb * 0.9;
     col += b * 0.55 * uBloom;
     if (uSun.z > 0.01) {
-      vec2 d = (uSun.xy - uv) * (0.9 / 18.0); vec2 p = uv; float w = 1.0; vec3 acc = vec3(0.0);
-      for (int i = 0; i < 18; i++) { p += d; vec3 s = texture2D(tB1, p).rgb; acc += s * w; w *= 0.94; }
-      col += acc * (1.0 / 18.0) * uSun.z * uRayCol * 1.6 * uBloom;
+      col += texture2D(tRay, uv).rgb * uSun.z * uRayCol * 1.6 * uBloom;
     }
   }
   col *= uExp; float l0 = dot(col, vec3(0.3, 0.59, 0.11));
@@ -1379,12 +1383,12 @@ void main(){
   let rt = null, bA = null, bB = null, bC = null, bD = null;
   const QS = [
     { pr: 1, sh: 0, sm: 512, bloom: 0, msaa: 0, sharp: 0, R: 2, p: { grass: 0.35, dGrass: 55, dHi: 40, dBush: 60, dSmall: 35 } },
-    { pr: 1.25, sh: 1, sm: 1024, bloom: 0.8, msaa: 0, sharp: 0.3, R: 2, p: { grass: 0.6, dGrass: 75, dHi: 55, dBush: 80, dSmall: 50 } },
+    { pr: 1.25, sh: 1, sm: 1024, bloom: 0.8, msaa: 0, sharp: 0, R: 2, p: { grass: 0.6, dGrass: 75, dHi: 55, dBush: 80, dSmall: 50 } },
     { pr: 2, sh: 1, sm: 2048, bloom: 1, msaa: 4, sharp: 0.45, R: 3, p: { grass: 0.85, dGrass: 95, dHi: 70, dBush: 100, dSmall: 65 } },
     { pr: 2.5, sh: 1, sm: 4096, bloom: 1.2, msaa: 4, sharp: 0.55, R: 3, p: { grass: 1, dGrass: 120, dHi: 90, dBush: 130, dSmall: 80 } }
   ];
   GFX.q = 3;
-  const hdr = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'));
+  const hdr = false;
   function mkB(w, h) { return new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType }); }
   function makeRT() {
     if (rt) rt.dispose(); [bA, bB, bC, bD].forEach(t => t && t.dispose());
@@ -1392,7 +1396,7 @@ void main(){
     rt = new THREE.WebGLRenderTarget(Math.max(2, s.x), Math.max(2, s.y), { samples: QS[GFX.q].msaa, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType });
     bA = mkB(s.x / 4, s.y / 4); bB = mkB(s.x / 4, s.y / 4); bC = mkB(s.x / 8, s.y / 8); bD = mkB(s.x / 8, s.y / 8);
     postMat.uniforms.uRes.value.set(s.x, s.y); postMat.uniforms.tDiffuse.value = rt.texture;
-    postMat.uniforms.tB1.value = bA.texture; postMat.uniforms.tB2.value = bD.texture;
+    postMat.uniforms.tB1.value = bA.texture; postMat.uniforms.tB2.value = bD.texture; postMat.uniforms.tRay.value = bB.texture;
   }
   GFX.resize = function () { makeRT(); };
   GFX.setQuality = function (q) {
@@ -1429,6 +1433,7 @@ void main(){
       pass(blurMat, bB, bA.texture, w4, h4, 1.2, 0); pass(blurMat, bA, bB.texture, w4, h4, 0, 1.2);
       pass(blurMat, bC, bA.texture, w4, h4, 1.6, 0); pass(blurMat, bD, bC.texture, w8, h8, 0, 1.6);
       lightScreen(cam);
+      if (postMat.uniforms.uSun.value.z > 0.01) { rayMat.uniforms.uSun.value.copy(postMat.uniforms.uSun.value); pass(rayMat, bB, bA.texture, w4, h4, 0, 0); }
     } else postMat.uniforms.uSun.value.z = 0;
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   };

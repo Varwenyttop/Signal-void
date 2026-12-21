@@ -163,7 +163,49 @@ function howl(b, short) {
   if (!short) X.bump(0.25);
 }
 // =================== РЕЖИССЁР ===================
-const KINDS = { crawler: mkCrawler, hound: mkHound, weeper: mkWeeper, leech: mkLeech };
+
+// =================== ДЕТАЛИ МОДЕЛЕЙ: свечение глаз, кости, лохмотья, слюна, дыхание ===================
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const GS = (col, size, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); s.scale.set(size, size, 1); return s; };
+const ragM = () => new THREE.MeshStandardMaterial({ color: 0x2a1614, roughness: 1, side: THREE.DoubleSide });
+function embHound(g) {
+  const u = g.userData, head = u.head, body = u.body, sk = M(0x3a3a40), bn = M(0xe0d6bc), dk = M(0x120f0f), wet = M(0x6a2a24, { roughness: 0.4 });
+  u.eyeG = []; for (const s of [-1, 1]) { const e = GS(0xff8a20, 0.3, 0.9); e.position.set(s * 0.075, 0.07, 0.15); head.add(e); u.eyeG.push(e); }
+  for (let k = 0; k < 6; k++) add(u.jaw, cyl(0.004, 0.002, 0.12 + (k % 3) * 0.07, 4), M(0xddddcc, { transparent: true, opacity: 0.5 }), -0.05 + k * 0.02, -0.1 - (k % 3) * 0.03, 0.08 + k * 0.035);
+  for (const s of [-1, 1]) { add(body, cone(0.05, 0.24, 5), bn, s * 0.2, 0.3, 0.22, -0.5, 0, s * 0.35); add(body, cone(0.045, 0.2, 5), bn, s * 0.2, 0.26, -0.5, -0.9, 0, s * 0.3); add(body, sph(0.17, 8, 6), sk, s * 0.2, -0.04, 0.5).scale.set(0.8, 1.1, 1.2); add(body, sph(0.19, 8, 6), sk, s * 0.2, -0.02, -0.5).scale.set(0.85, 1.2, 1.3); add(body, sph(0.05, 6, 5), wet, s * 0.26, 0.04, 0.12).scale.set(1, 1.6, 1.6); }
+  for (let i = 0; i < 16; i++) { const a = i / 15; add(body, cone(0.02 + (i % 3) * 0.008, 0.18 + (i % 4) * 0.05, 4), dk, (i % 2 ? 1 : -1) * 0.06, 0.34 + Math.sin(a * 3) * 0.1, 0.82 - a * 0.5, -0.5 - a * 0.4, 0, (i % 2 ? 1 : -1) * 0.5); }
+  u.flaps = []; for (let i = 0; i < 7; i++) { const f = add(body, bxg(0.1, 0.24, 0.012), ragM(), (i % 2 ? 1 : -1) * 0.27, -0.12, 0.45 - i * 0.14); f.geometry.translate(0, -0.12, 0); f.rotation.z = (i % 2 ? 1 : -1) * 0.5; u.flaps.push(f); }
+  for (const s of [-1, 1]) add(head, cone(0.012, 0.11, 4), bn, s * 0.06, -0.075, 0.33, Math.PI, 0, 0);
+  u.fx = (dt, d, b) => { const t = performance.now() / 1000, near = d < 14 ? 1 : 0.55; u.eyeG.forEach((e, k) => { e.material.opacity = (0.55 + 0.35 * Math.sin(t * 7 + k * 2)) * near; }); body.scale.y = 1 + Math.sin(t * (b.state === 'hunt' || b.state === 'lunge' ? 11 : 2.2)) * 0.03; u.flaps.forEach((f, i) => { f.rotation.x = Math.sin(t * 5 + i) * 0.25; }); };
+}
+function embCrawler(g) {
+  const u = g.userData, head = u.head, body = u.body, sk = M(0x8c8474), bn = M(0xd6cdb0), dk = M(0x16110d);
+  for (const [x, z, a] of [[-0.2, 0.0, 1], [0.2, 0.0, 0], [-0.2, -0.2, 0], [0.2, -0.2, 1]]) { const l = limb(body, x, -0.02, z, 0.5, 0.6, 0.032, sk, true); l.sh.rotation.z = (x < 0 ? 1 : -1) * 1.15; l.kn.rotation.z = (x < 0 ? -1 : 1) * 0.9; l.ph = a; l.side = x < 0 ? -1 : 1; u.L.push(l); }
+  for (const s of [-1, 1]) { add(head, cone(0.022, 0.3, 5), bn, s * 0.09, -0.02, 0.24, 1.2, 0, s * 0.5); add(head, cone(0.012, 0.18, 4), dk, s * 0.14, 0.02, 0.28, 1.3, 0, s * 0.9); }
+  for (let i = 0; i < 9; i++) add(body, cone(0.03, 0.16 + (i % 3) * 0.05, 4), dk, (i % 2 ? 1 : -1) * 0.02, 0.27, -0.55 + i * 0.13, -0.3, 0, 0);
+  u.eyeG = [GS(0xff2a1a, 0.55, 0.85)]; u.eyeG[0].position.set(0, 0.08, 0.2); head.add(u.eyeG[0]);
+  for (let i = 0; i < 4; i++) add(body, sph(0.05 + i * 0.01, 6, 5), M(0x6a2a24, { roughness: 0.35 }), (i % 2 ? 1 : -1) * 0.2, 0.12, -0.35 + i * 0.22);
+  u.fx = (dt, d, b) => { const t = performance.now() / 1000; u.eyeG[0].material.opacity = 0.5 + 0.4 * Math.sin(t * 9); head.rotation.z = Math.sin(t * 13) * 0.04 * (d < 12 ? 1 : 0.3); };
+}
+function embWeeper(g) {
+  const u = g.userData, dk = M(0x1a1c20), dress = M(0xb8b4aa, { roughness: 1, emissive: 0x2a3a4a, emissiveIntensity: 0.35 });
+  u.halo.material.map = glowTex;
+  for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283; add(g, cone(0.045, 0.3 + (i % 4) * 0.08, 4), dress, Math.cos(a) * 0.55, 0.12, Math.sin(a) * 0.55, Math.PI, 0, 0); }
+  for (let i = 0; i < 7; i++) add(u.head, bxg(0.004, 0.05 + (i % 3) * 0.04, 0.004), dk, -0.06 + i * 0.02, 0.1 + (i % 2) * 0.05, 0.1, 0, 0, (i - 3) * 0.2);
+  for (const s of [-1, 1]) { const t = add(u.face, bxg(0.008, 0.22, 0.006), new THREE.MeshBasicMaterial({ color: 0x7ab8ff }), s * 0.05, -0.1, 0.11); t.geometry.translate(0, -0.05, 0); }
+  u.eyeG = [GS(0x9ac8ff, 0.5, 0.5)]; u.eyeG[0].position.set(0, 0.0, 0.2); u.head.add(u.eyeG[0]);
+  u.fx = (dt, d) => { const t = performance.now() / 1000; u.halo.material.opacity = 0.16 + 0.1 * Math.sin(t * 3.1) + (d < 18 ? 0.12 : 0); if (d < 20) u.head.rotation.z = Math.sin(t * 17) * 0.06; };
+}
+function embLeech(g) {
+  const u = g.userData, blk = M(0x050507, { roughness: 1 });
+  u.glow.material.map = glowTex; u.glow.scale.set(1.1, 1.1, 1);
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 6.283, t = new THREE.Group(); t.position.set(Math.cos(a) * 0.12, -0.4, Math.sin(a) * 0.12); u.body.add(t); add(t, cyl(0.016, 0.004, 1.5, 4), blk, 0, -0.75, 0); u.tend.push(t); }
+  for (const l of u.arms) for (let f = 0; f < 4; f++) add(l.kn, cyl(0.012, 0.004, 0.4, 4), blk, (f - 1.5) * 0.03, -0.95 - 0.2, 0.0, 0.2 * (f - 1.5), 0, (f - 1.5) * 0.12);
+  for (let i = 0; i < 3; i++) add(u.body, bxg(0.03, 0.008, 0.008), B(0xff5a1a), 0, 1.12 + i * 0.07, 0.15);
+  u.fx = (dt, d) => { const t = performance.now() / 1000; u.glow.material.opacity = 0.35 + 0.25 * Math.sin(t * 4); };
+}
+const EMB = { hound: embHound, crawler: embCrawler, weeper: embWeeper, leech: embLeech };
+const KINDS = { crawler: () => { const g = mkCrawler(); EMB.crawler(g); return g; }, hound: () => { const g = mkHound(); EMB.hound(g); return g; }, weeper: () => { const g = mkWeeper(); EMB.weeper(g); return g; }, leech: () => { const g = mkLeech(); EMB.leech(g); return g; } };
 function ringSpot(rmin, rmax, behind) { camera.getWorldDirection(fw); const base = Math.atan2(fw.x, fw.z); for (let i = 0; i < 24; i++) { const a = behind ? base + Math.PI + rnd(-1.0, 1.0) : rnd(0, 6.283), r = rnd(rmin, rmax), x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r; if (GFX.surface(x, z) === 'water' || X.hgt(x, z) < -0.5 || X.built().some(b => Math.hypot(x - b.x, z - b.z) < b.r + 3) || inCab(x, z)) continue; return [x, z]; } return null; }
 function spawn(kind) {
   const mk = KINDS[kind]; if (!mk) return null; const g = mk(); g.scale.setScalar(kind === 'leech' ? 1 : 1);
@@ -196,8 +238,10 @@ function step(dt, moving) {
   director(dt);
   for (let i = list.length - 1; i >= 0; i--) { const b = list[i], g = b.g, d = Math.hypot(g.position.x - P.x, g.position.z - P.z); b.life -= dt; try { upd[b.kind](b, dt, g, d); } catch (e) { b.dead = true; }
     if (b.life <= 0 && b.state !== 'leave' && b.kind !== 'crawler') { b.state = 'leave'; b.t = 8; } if (b.kind === 'crawler' && b.life <= 0 && b.state === 'nest') b.dead = true;
+    if (g.userData.fx) { try { g.userData.fx(dt, d, b); } catch (e) {} }
+    { const dx = g.position.x - P.x, dz = g.position.z - P.z, dd = Math.hypot(dx, dz), mn = b.kind === 'weeper' ? 0.9 : 1.05; if (dd < mn && Math.abs(g.position.y - P.y) < 1.7 && b.state !== 'nest') { const k = mn / (dd || 0.001); if (dd < 0.001) g.position.x += mn; else { g.position.x = P.x + dx * k; g.position.z = P.z + dz * k; } } }
     g.visible = d < 150; if (b.dead || (night < 0.25 && b.kind !== 'crawler') || d > 190) { scene.remove(g); list.splice(i, 1); } }
 }
 const u0 = EXTRA.update; EXTRA.update = function (dt, p, moving, api) { if (u0) u0.apply(this, arguments); try { step(dt, moving); } catch (e) {} };
-window.BEASTS = { list: () => list, force: k => spawn(k), trail: () => trail, wounded: () => wounded, kinds: () => Object.keys(KINDS) };
+window.BEASTS = { models: KINDS, list: () => list, force: k => spawn(k), trail: () => trail, wounded: () => wounded, kinds: () => Object.keys(KINDS) };
 };

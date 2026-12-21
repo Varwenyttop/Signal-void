@@ -3,6 +3,8 @@
 window.DISHNET_INIT = function (E) {
   const THREE = E.THREE, scene = E.scene, GFX = E.GFX, EXTRA = E.EXTRA, P = E.P, hgt = GFX.hgt, N = 5;
   // ---------- состояние ----------
+  const VO = ['Станция номер один не отвечает.', 'Станция номер два не отвечает.', 'Станция номер три не отвечает.', 'Станция номер четыре не отвечает.', 'Станция номер пять не отвечает.', 'Станция номер один на связи.', 'Станция номер два на связи.', 'Станция номер три на связи.', 'Станция номер четыре на связи.', 'Станция номер пять на связи.', 'Связь потеряна. Приём сигнала невозможен.', 'Связь восстановлена. Сигнал разблокирован.'];
+  const say = k => { try { if (window.VOICE) VOICE.play('dn' + k, 0.8); } catch (e) {} };
   const D = () => { const s = E.getSave(); const d = s.dishes = s.dishes || {}; if (!Array.isArray(d.ok) || d.ok.length !== N) d.ok = Array(N).fill(true); if (typeof d.next !== 'number') d.next = 140 + Math.random() * 80; d.fixed = d.fixed || 0; return d; };
   const brokenN = () => D().ok.filter(v => !v).length;
   const blocked = () => brokenN() >= 2;
@@ -113,7 +115,7 @@ window.DISHNET_INIT = function (E) {
     o.querySelector('#dnX').onclick = close;
   }
   function fix(i) {
-    repairUI(i, ok => { if (!ok) return; const d = D(); d.ok[i] = true; d.fixed++; E.persist(); E.beep(760, 0.15, 0.1); E.noise(stations[i].x, stations[i].z, 25); E.toast('📡 Тарелка №' + (i + 1) + ' снова работает. Связь: ' + (N - brokenN()) + '/' + N + (blocked() ? '' : ' — сигнал разблокирован'), 4500); });
+    repairUI(i, ok => { if (!ok) return; const d = D(); d.ok[i] = true; d.fixed++; E.persist(); E.beep(760, 0.15, 0.1); E.noise(stations[i].x, stations[i].z, 25); say(5 + i); if (!blocked()) setTimeout(() => say(11), 2200); E.toast('📡 Тарелка №' + (i + 1) + ' снова работает. Связь: ' + (N - brokenN()) + '/' + N + (blocked() ? '' : ' — сигнал разблокирован'), 4500); });
   }
   // ---------- взаимодействие ----------
   const near0 = EXTRA.near;
@@ -125,7 +127,7 @@ window.DISHNET_INIT = function (E) {
     return near0 ? near0(p) : null;
   };
   // ---------- HUD ----------
-  const hud = document.createElement('div'); hud.style.cssText = 'position:fixed;right:14px;top:72px;z-index:4;pointer-events:none;font:12px monospace;text-align:right;text-shadow:0 0 4px #000;line-height:1.35'; document.body.appendChild(hud);
+  const hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:12px;top:178px;z-index:4;pointer-events:none;font:12px monospace;text-align:left;text-shadow:0 0 4px #000;line-height:1.35'; document.body.appendChild(hud);
   let hudT = 0, hudSig = '';
   function nearestBroken() { const d = D(); let b = null, bd = 1e9; for (const s of stations) if (!d.ok[s.i]) { const dd = Math.hypot(s.x - P.x, s.z - P.z); if (dd < bd) { bd = dd; b = s; } } return b ? { s: b, d: bd } : null; }
   // ---------- терминал ----------
@@ -141,10 +143,10 @@ window.DISHNET_INIT = function (E) {
       d.next -= dt;
       if (d.next <= 0) {
         const bn = brokenN(), good = d.ok.map((v, k) => v ? k : -1).filter(k => k >= 0);
-        if (bn < 3 && good.length) { const k = good[Math.random() * good.length | 0]; d.ok[k] = false; E.persist(); d.next = 150 + Math.random() * 190; E.toast('⚠ Тарелка №' + (k + 1) + ' вышла из строя. Связь: ' + (N - brokenN()) + '/' + N, 4500); E.beep(180, 0.3, 0.1); } else d.next = 60;
+        if (bn < 3 && good.length) { const k = good[Math.random() * good.length | 0]; d.ok[k] = false; E.persist(); d.next = 150 + Math.random() * 190; say(k); E.toast('⚠ Тарелка №' + (k + 1) + ' вышла из строя. Связь: ' + (N - brokenN()) + '/' + N, 4500); E.beep(180, 0.3, 0.1); } else d.next = 60;
       }
     }
-    const bk = blocked(); if (bk && !wasBlocked && E.started()) E.toast('📡 Нет связи: сканер, фильтр и декодер недоступны. Найди и почини неисправные тарелки.', 6500); wasBlocked = bk;
+    const bk = blocked(); if (bk && !wasBlocked && E.started()) { setTimeout(() => say(10), 2500); E.toast('📡 Нет связи: сканер, фильтр и декодер недоступны. Найди и почини неисправные тарелки.', 6500); } wasBlocked = bk;
     for (const s of stations) {
       const dd = Math.hypot(s.x - P.x, s.z - P.z), ok = d.ok[s.i];
       s.G.visible = dd < 300;

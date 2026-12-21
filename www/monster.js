@@ -34,6 +34,17 @@ GFX.makeEntity = function () {
   u.rags = []; for (let i = 0; i < 7; i++) { const r = add(u.tor, new THREE.BoxGeometry(1, 1, 1), std(0x1a1512, 0.95), (i - 3) * 0.045, 0.22, 0.13, 0.03, 0.34 + (i % 3) * 0.1, 0.004); r.geometry.translate(0, -0.5, 0); u.rags.push(r); }
   for (let i = -5; i <= 5; i++) { const o = add(u.head, cone, pale, i * 0.016, 0.035, 0.33, 0.005, 0.045 + (i & 1) * 0.02, 0.005); o.rotation.x = Math.PI; }
   u.hl = new THREE.PointLight(0xff2010, 0.4, 6); u.hl.position.set(0, 0.12, 0.4); u.head.add(u.hl);
+  // дополнительные детали: пасть, вены, свечение, шипы, сочащаяся слизь
+  const gtex = GFX._gtex || (GFX._gtex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })());
+  const gs = (col, sz, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: gtex, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.set(sz, sz, 1); return sp; };
+  const mouthIn = new THREE.MeshBasicMaterial({ color: 0x3a0606 }), vein = new THREE.MeshBasicMaterial({ color: 0x7a1208 });
+  add(u.head, ball, mouthIn, 0, 0.0, 0.3, 0.1, 0.05, 0.04);
+  for (let i = -4; i <= 4; i++) add(u.head, cone, pale, i * 0.02, -0.03, 0.335, 0.004, 0.035, 0.004).rotation.x = 0;
+  u.glowE = [gs(0xff2a14, 0.5, 0.8), gs(0xff2a14, 0.5, 0.8)]; u.glowE.forEach((e, k) => { e.position.set((k ? 1 : -1) * 0.045, 0.125, 0.34); u.head.add(e); });
+  for (let i = 0; i < 12; i++) { const a = i * 0.7, o = add(u.tor, new THREE.BoxGeometry(1, 1, 1), vein, Math.sin(a * 2) * 0.05, 0.1 + i * 0.065, 0.12, 0.004, 0.05 + (i % 3) * 0.03, 0.004); o.rotation.z = Math.sin(a) * 0.5; }
+  for (const k of [-1, 1]) for (let i = 0; i < 5; i++) add(u.tor, cone, pale, k * (0.14 + i * 0.002), 0.2 + i * 0.12, -0.05, 0.016, 0.09, 0.016).rotation.z = -k * 1.2;
+  u.drips = []; for (let i = 0; i < 6; i++) { const d = add(u.head, new THREE.CylinderGeometry(0.003, 0.002, 0.1, 4), new THREE.MeshBasicMaterial({ color: 0x120404 }), (i - 2.5) * 0.03, -0.1, 0.32); d.userData.ph = Math.random() * 6; u.drips.push(d); }
+  u.extraFx = (dt) => { const t = performance.now() / 1000; u.glowE.forEach((e, k) => { e.material.opacity = 0.55 + 0.35 * Math.sin(t * 8 + k * 1.7) + (u.sp && u.sp.rage ? 0.3 : 0); e.scale.setScalar(0.4 + (u.sp && u.sp.rage ? 0.4 : 0.1)); }); u.drips.forEach(d => { const k = (t * 0.7 + d.userData.ph) % 1; d.position.y = -0.1 - k * 0.15; d.scale.y = 0.4 + k * 1.6; }); };
   u.head.scale.setScalar(1.6);
   u.sp = { t: 0, z: 0, x: 0, rage: 0 };
   return g;
@@ -41,6 +52,7 @@ GFX.makeEntity = function () {
 GFX.entityAnim = function (g, phase, tt, mood, seen, moving, crouch) {
   const u = g.userData, sp = u.sp, low = u.act === 'crawl';
   anim.call(this, g, phase, tt, mood, seen, moving, low ? 1.2 : crouch);
+  if (u.extraFx) u.extraFx();
   if (!sp) return;
   sp.rage += ((mood === 2 ? 1 : 0) - sp.rage) * 0.08;
   // судороги головы: резкий рывок, затем медленный возврат
