@@ -162,6 +162,7 @@ window.DISHNET_INIT = function (E) {
     if (nb) { const arr = document.getElementById('dnArr'); if (arr) { const inp = EXTRA.input || { yaw: 0 }, th = Math.atan2(-(nb.s.x - P.x), -(nb.s.z - P.z)); arr.style.transform = 'rotate(' + (-(th - inp.yaw)) + 'rad)'; } }
   };
   window.DISHNET = {
+    breakStation(i) { const d = D(); if (!d.ok[i]) return false; d.ok[i] = false; E.persist(); say(i); E.toast('⚠ Тарелка №' + (i + 1) + ' вышла из строя. Связь: ' + (N - brokenN()) + '/' + N, 4500); return true; },
     blocked, count: () => N - brokenN(), stations: () => stations.map(s => ({ x: s.x, z: s.z, ok: D().ok[s.i] })),
     report() { const d = D(), br = []; stations.forEach(s => { if (!d.ok[s.i]) br.push('№' + (s.i + 1) + ' — ' + Math.round(Math.hypot(s.x - P.x, s.z - P.z)) + ' м'); }); return '📡 Тарелки: ' + (N - br.length) + '/' + N + ' в строю' + (br.length ? ' · неисправны: ' + br.join(', ') : ' · всё исправно') + (blocked() ? ' · СИГНАЛ ЗАБЛОКИРОВАН' : ''); },
     term(open, view) {

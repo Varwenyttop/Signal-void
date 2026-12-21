@@ -209,5 +209,5 @@ const RAD = ['Центр вызывает Эхо-семь. Ответьте.', '
       if (X.night() > 0.5 && !X.dead()) { if (J.ev) runEvent(dt); else { J.t -= dt; if (J.t <= 0) startEvent(); } } else if (J.ev) endEvent();
     } catch (e) { console.error('sfx', e); }
   };
-  window.SFX = { stinger: v => ready() && stinger(v), growl: (v, p) => ready() && growl(v || 0.4, p || 0), scream: (v, p) => ready() && screech(v || 0.5, p || 0), whisper: (v, p, n) => ready() && whisper(v || 0.3, p || 0, n), thump: (v, p, f) => ready() && thump(v || 0.5, p || 0, f), event: () => { if (!J.ev) startEvent(); }, state: () => ({ ready: ready(), ev: J.ev && J.ev.kind, t: J.t }) };
+  window.SFX = { knockAt: (x, z) => { if (!ready()) return; const sp = spat(x, z); for (let i = 0; i < 3; i++) setTimeout(() => ready() && thump(0.55, sp.pan, 110), i * 550 + rnd(0, 60)); }, breath: (x, z) => { if (!ready()) return; const sp = spat(x, z); breathe(0.3 * Math.max(0.3, 1 - sp.d / 12), sp.pan); }, stinger: v => ready() && stinger(v), growl: (v, p) => ready() && growl(v || 0.4, p || 0), scream: (v, p) => ready() && screech(v || 0.5, p || 0), whisper: (v, p, n) => ready() && whisper(v || 0.3, p || 0, n), thump: (v, p, f) => ready() && thump(v || 0.5, p || 0, f), event: () => { if (!J.ev) startEvent(); }, state: () => ({ ready: ready(), ev: J.ev && J.ev.kind, t: J.t }) };
 };
