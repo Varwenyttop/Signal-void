@@ -68,7 +68,7 @@ GFX.init = function (renderer, scene, camera) {
   }
   const TX = {};
   TX.ground = T(fillNoise(512, 512, (u, v) => {
-    const n = fbm(u, v, 6, 4, 1), m = tn(u * 128, v * 128, 128, 128, 9), g = 110 + n * 110 + m * 35; return [g, g, g];
+    const n = fbm(u, v, 6, 4, 1), m = tn(u * 128, v * 128, 128, 128, 9), g = 115 + n * 100 + m * 13; return [g, g, g];
   }), 110, 110);
   TX.leaf = T(fillNoise(128, 128, (u, v) => {
     const n = fbm(u, v, 4, 4, 21), m = tn(u * 32, v * 32, 32, 32, 3), g = 150 + n * 80 + m * 25; return [g, g, g];
@@ -502,7 +502,7 @@ void main(){
     const m = new THREE.Mesh(g, terrainMat); m.receiveShadow = true; m.frustumCulled = true; return m;
   }
   TX.ground.repeat.set(9, 9);
-  const terrainMat = std({ vertexColors: true, map: TX.ground, bumpMap: TX.ground, bumpScale: 0.9, roughness: 1 });
+  const terrainMat = std({ vertexColors: true, map: TX.ground, bumpMap: TX.ground, bumpScale: 0.4, roughness: 1 });
   function makeChunk(cx, cz) { const t = buildTerrain(cx, cz); W.add(t); chunks.set(cx + ',' + cz, { cx, cz, d: genChunk(cx, cz), t }); }
   function unloadChunk(c) { W.remove(c.t); c.t.geometry.dispose(); }
   function copyInst(rec, src, i, cs, ci) {
@@ -1345,9 +1345,9 @@ void main(){ vec2 d = (uSun.xy - vUv) * (0.9 / 16.0); vec2 p = vUv; float w = 1.
   const postMat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
     uniforms: { tDiffuse: { value: null }, tB1: { value: null }, tB2: { value: null }, tRay: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: GFX.uTime, uFear: { value: 0 }, uBloom: { value: 1 }, uExp: { value: 1.1 },
-      uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRayCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSharp: { value: 0 }, uWarm: { value: 0 } },
+      uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uRayCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSharp: { value: 0 }, uWarm: { value: 0 }, uAA: { value: 0 } },
     vertexShader: VS,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse, tB1, tB2, tRay; uniform vec2 uRes; uniform float uTime, uFear, uBloom, uExp, uSharp, uWarm; uniform vec3 uSun, uRayCol;
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse, tB1, tB2, tRay; uniform vec2 uRes; uniform float uTime, uFear, uBloom, uExp, uSharp, uWarm, uAA; uniform vec3 uSun, uRayCol;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
 void main(){
   vec2 uv = vUv, c = uv - 0.5; float r2 = dot(c, c);
@@ -1355,6 +1355,12 @@ void main(){
   float ca = (0.0012 + uFear * 0.007) * (0.3 + r2 * 5.0);
   vec3 col = vec3(texture2D(tDiffuse, uv + c * ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - c * ca).b);
   vec2 px = 1.0 / uRes;
+  if (uAA > 0.5) {
+    vec3 cN = texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb, cS = texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb, cE = texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb, cW = texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb;
+    vec3 lw = vec3(0.299, 0.587, 0.114); float lC = dot(col, lw), lN = dot(cN, lw), lS = dot(cS, lw), lE = dot(cE, lw), lW = dot(cW, lw);
+    float lMin = min(lC, min(min(lN, lS), min(lE, lW))), lMax = max(lC, max(max(lN, lS), max(lE, lW)));
+    if (lMax - lMin > max(0.05, lMax * 0.14)) col = mix(col, (cN + cS + cE + cW) * 0.25, 0.5);
+  }
   if (uSharp > 0.01) {
     vec3 bl = (texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb) * 0.25;
     col += clamp(col - bl, -0.15, 0.15) * uSharp;
@@ -1382,17 +1388,20 @@ void main(){
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat); quad.frustumCulled = false; postScene.add(quad);
   let rt = null, bA = null, bB = null, bC = null, bD = null;
   const QS = [
-    { pr: 1, sh: 0, sm: 512, bloom: 0, msaa: 0, sharp: 0, R: 2, p: { grass: 0.35, dGrass: 55, dHi: 40, dBush: 60, dSmall: 35 } },
-    { pr: 1.25, sh: 1, sm: 1024, bloom: 0.8, msaa: 0, sharp: 0, R: 2, p: { grass: 0.6, dGrass: 75, dHi: 55, dBush: 80, dSmall: 50 } },
-    { pr: 2, sh: 1, sm: 2048, bloom: 1, msaa: 4, sharp: 0.45, R: 3, p: { grass: 0.85, dGrass: 95, dHi: 70, dBush: 100, dSmall: 65 } },
-    { pr: 2.5, sh: 1, sm: 4096, bloom: 1.2, msaa: 4, sharp: 0.55, R: 3, p: { grass: 1, dGrass: 120, dHi: 90, dBush: 130, dSmall: 80 } }
+    { pr: 1, px: 0.4e6, aa: 1, sh: 0, sm: 512, bloom: 0, msaa: 0, sharp: 0, R: 2, p: { grass: 0.35, dGrass: 55, dHi: 40, dBush: 60, dSmall: 35 } },
+    { pr: 1.25, px: 0.7e6, aa: 1, sh: 1, sm: 1024, bloom: 0.8, msaa: 0, sharp: 0, R: 2, p: { grass: 0.6, dGrass: 75, dHi: 55, dBush: 80, dSmall: 50 } },
+    { pr: 2, px: 1.1e6, aa: 0, sh: 1, sm: 2048, bloom: 1, msaa: 2, sharp: 0.4, R: 3, p: { grass: 0.85, dGrass: 95, dHi: 70, dBush: 100, dSmall: 65 } },
+    { pr: 2.5, px: 1.6e6, aa: 0, sh: 1, sm: 4096, bloom: 1.2, msaa: 4, sharp: 0.5, R: 3, p: { grass: 1, dGrass: 120, dHi: 90, dBush: 130, dSmall: 80 } }
   ];
   GFX.q = 3;
+  let dyn = 1, ema = 16, lastT = 0, dynT = 0, shTick = 0;
+  const SHE = [1, 3, 2, 2];
+  GFX.dynScale = () => dyn;
   const hdr = false;
   function mkB(w, h) { return new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType }); }
   function makeRT() {
     if (rt) rt.dispose(); [bA, bB, bC, bD].forEach(t => t && t.dispose());
-    const s = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const s = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(dyn).floor();
     rt = new THREE.WebGLRenderTarget(Math.max(2, s.x), Math.max(2, s.y), { samples: QS[GFX.q].msaa, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType });
     bA = mkB(s.x / 4, s.y / 4); bB = mkB(s.x / 4, s.y / 4); bC = mkB(s.x / 8, s.y / 8); bD = mkB(s.x / 8, s.y / 8);
     postMat.uniforms.uRes.value.set(s.x, s.y); postMat.uniforms.tDiffuse.value = rt.texture;
@@ -1401,12 +1410,13 @@ void main(){
   GFX.resize = function () { makeRT(); };
   GFX.setQuality = function (q) {
     q = clamp(q | 0, 0, 3); GFX.q = q; const s = QS[q];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.pr)); renderer.setSize(window.innerWidth, window.innerHeight, false);
+    dyn = 1; dynT = 0; shTick = 0; postMat.uniforms.uAA.value = s.aa;
+    renderer.setPixelRatio(Math.max(0.6, Math.min(window.devicePixelRatio || 1, s.pr, Math.sqrt(s.px / Math.max(1, window.innerWidth * window.innerHeight))))); renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.shadowMap.enabled = !!s.sh; key.castShadow = !!s.sh;
     if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } key.shadow.mapSize.set(s.sm, s.sm);
     GFX.chunkParams(s.R, s.p); postMat.uniforms.uBloom.value = s.bloom; postMat.uniforms.uSharp.value = s.sharp;
     scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.needsUpdate = true); } });
-    makeRT();
+    makeRT(); renderer.shadowMap.needsUpdate = true;
   };
   function pass(mat, target, tex, w, h, dx, dy) {
     passQuad.material = mat; const u = mat.uniforms; u.tSrc.value = tex;
@@ -1425,6 +1435,11 @@ void main(){
     u.uWarm.value = env.warm || 0;
   }
   GFX.render = function (cam) {
+    const now = performance.now();
+    if (lastT) { const d = Math.min(100, now - lastT); ema += (d - ema) * 0.06; dynT += d; }
+    lastT = now;
+    if (dynT > 1800 && GFX.q > 0) { dynT = 0; if (ema > 25 && dyn > 0.61) { dyn = Math.max(0.6, +(dyn - 0.1).toFixed(2)); makeRT(); } else if (ema < 18 && dyn < 0.99) { dyn = Math.min(1, +(dyn + 0.1).toFixed(2)); makeRT(); } }
+    renderer.shadowMap.autoUpdate = false; if (++shTick >= SHE[GFX.q]) { shTick = 0; renderer.shadowMap.needsUpdate = true; }
     renderer.setRenderTarget(rt); renderer.render(scene, cam);
     const bl = QS[GFX.q].bloom;
     if (bl > 0) {

@@ -1,7 +1,7 @@
 // Звук и «режиссёр внезапностей»: процедурная музыка, голоса монстров, ветер, гул станций, стингеры,
 // а также события-сюрпризы: шаги за спиной, лицо в окне, неподвижный силуэт вдали.
 window.SFX_INIT = function (X) {
-const RAD = ['Центр вызывает Эхо-семь. Ответьте.', 'Эхо-семь, мы теряем вас. Повторите приём.', 'Оператор, не выходите из дома после темноты.', 'Говорит Ковалёв. Не слушайте сигнал до конца.', 'Квота ждёт. Центр напоминает: контракты не сдаются сами.', 'Проверьте тарелки. Одна из станций молчит.', 'Эхо-семь, в эфире посторонний голос. Не отвечайте ему.', 'Мы слышим дыхание на вашей частоте.', 'Оператор, вы одни на станции?', 'Повторяю: не открывайте дверь, если стучат по сигналу.', 'Сигнал идёт не из бункера. Он идёт к вам.', 'Эхо-семь, конец связи. Береги себя.'];
+const RAD = ['Центр вызывает Эхо-семь. Ответьте.', 'Эхо-семь, мы теряем вас. Повторите приём.', 'Оператор, не выходите из дома после темноты.', 'Говорит Ковалёв. Не слушайте сигнал до конца.', 'Квота ждёт. Центр напоминает: контракты не сдаются сами.', 'Проверьте антенну на вышке. С частотой что-то не так.', 'Эхо-семь, в эфире посторонний голос. Не отвечайте ему.', 'Мы слышим дыхание на вашей частоте.', 'Оператор, вы одни на станции?', 'Повторяю: не открывайте дверь, если стучат по сигналу.', 'Сигнал идёт не из бункера. Он идёт к вам.', 'Эхо-семь, конец связи. Береги себя.'];
   const THREE = X.THREE, scene = X.scene, camera = X.camera, P = X.P, GFX = X.GFX, EXTRA = X.EXTRA;
   const rnd = (a, b) => a + Math.random() * (b - a), cl = (v, a, b) => Math.max(a, Math.min(b, v)), pick = a => a[(Math.random() * a.length) | 0];
   let ac = null, master, musicBus, sfxBus, rev, noiseBuf, windG, windF, droneG, tensG, padBus;
@@ -118,14 +118,7 @@ const RAD = ['Центр вызывает Эхо-семь. Ответьте.', '
     }
   }
   // ---------------- окружение: гул станций, скрипы, радио ----------------
-  let stT = 0, creakT = rnd(12, 25), radioT = rnd(40, 90), stHum = null;
-  function stations(dt) {
-    if (!window.DISHNET) return; stT -= dt; if (stT > 0) return; stT = 1.3 + Math.random() * 0.4;
-    let best = null, bd = 1e9; for (const s of DISHNET.stations()) { const dd = Math.hypot(s.x - P.x, s.z - P.z); if (dd < bd) { bd = dd; best = s; } }
-    if (!best || bd > 38) return; const sp = spat(best.x, best.z), v = cl(1 - bd / 38, 0, 1);
-    if (best.ok) { const o = ac.createOscillator(), g = ac.createGain(), p = panner(sp.pan); o.type = 'sine'; o.frequency.value = 62; o.connect(g); g.connect(p); p.connect(sfxBus); env(g, ac.currentTime, 0.4, 0.6, 0.5, 0.05 * v); o.start(); o.stop(ac.currentTime + 1.6); if (Math.random() < 0.25) { const b = ac.createOscillator(), bg = ac.createGain(); b.frequency.value = 1320; b.connect(bg); bg.connect(p); bg.gain.setValueAtTime(0.02 * v, ac.currentTime); bg.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.12); b.start(); b.stop(ac.currentTime + 0.15); } }
-    else { clicks(0.2 * v, sp.pan, (rnd(3, 9)) | 0); const s = noiseSrc(false), bp = ac.createBiquadFilter(), g = ac.createGain(), p = panner(sp.pan); bp.type = 'bandpass'; bp.frequency.value = 3000; s.connect(bp); bp.connect(g); g.connect(p); p.connect(sfxBus); g.gain.setValueAtTime(0.1 * v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.35); s.start(); s.stop(ac.currentTime + 0.4); }
-  }
+  let creakT = rnd(12, 25), radioT = rnd(40, 90);
   function ambience(dt) {
     creakT -= dt; if (creakT <= 0) { creakT = rnd(14, 32); if (mood.inCab || mood.night > 0.5) { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), bp = ac.createBiquadFilter(), p = panner(rnd(-0.8, 0.8)); o.type = 'sawtooth'; const f = rnd(70, 120); o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * rnd(0.6, 1.5), t + 0.7); bp.type = 'bandpass'; bp.frequency.value = rnd(300, 700); bp.Q.value = 6; o.connect(bp); bp.connect(g); g.connect(p); p.connect(sfxBus); env(g, t, 0.1, 0.3, 0.4, 0.07); o.start(t); o.stop(t + 0.9); } }
     radioT -= dt; if (radioT <= 0) { radioT = rnd(60, 140); if (mood.inCab && mood.night > 0.4 && !mood.term) { const t = ac.currentTime, s = noiseSrc(false), bp = ac.createBiquadFilter(), g = ac.createGain(), p = panner(rnd(-0.5, 0.5)); bp.type = 'bandpass'; bp.Q.value = 2; bp.frequency.setValueAtTime(900, t); bp.frequency.linearRampToValueAtTime(2800, t + 1.2); s.connect(bp); bp.connect(g); g.connect(p); p.connect(sfxBus); env(g, t, 0.05, 0.9, 0.35, 0.05); s.start(t); s.stop(t + 1.5); if (window.VOICE && Math.random() < 0.7) { const k = (Math.random() * RAD.length) | 0; setTimeout(() => { VOICE.play('rad' + k, 0.5); if (X.toast) X.toast('📻 ' + RAD[k], 4500); }, 900); } } }
@@ -203,7 +196,7 @@ const RAD = ['Центр вызывает Эхо-семь. Ответьте.', '
       mt -= dt; sinceStinger += dt;
       if (mt <= 0) { mt = 0.4; const list = window.BEASTS ? BEASTS.list() : []; let near = 99; for (const b of list) near = Math.min(near, Math.hypot(b.g.position.x - P.x, b.g.position.z - P.z)); const m = X.main && X.main(); if (m && m.g) near = Math.min(near, Math.hypot(m.g.position.x - P.x, m.g.position.z - P.z));
         mood = { night: cl(Number(X.night()) || 0, 0, 1), fear: cl(X.fear() || 0, 0, 1), near, inCab: X.inCab(P.x, P.z), term: X.term(), top: !!(window.TOWER && TOWER.top()) }; }
-      musicTick(dt); stations(dt); ambience(dt);
+      musicTick(dt); ambience(dt);
       if (window.BEASTS) for (const b of BEASTS.list()) { const d = Math.hypot(b.g.position.x - P.x, b.g.position.z - P.z); beastVoice(b, d, dt); if (!seenBeast.has(b) && d < 15 && mood.night > 0.3 && sinceStinger > 25) { seenBeast.add(b); sinceStinger = 0; stinger(0.75); } }
       const m = X.main && X.main(); if (m && m.g) { m._vo = (m._vo === undefined ? rnd(3, 8) : m._vo) - dt; const d = Math.hypot(m.g.position.x - P.x, m.g.position.z - P.z); if (m._vo <= 0 && d < 45) { m._vo = rnd(6, 14); const sp = spat(m.g.position.x, m.g.position.z); if (Math.random() < 0.5) whisper(0.3 * Math.max(0.2, sp.k * 1.3), sp.pan, 6); else growl(0.35 * Math.max(0.2, sp.k * 1.3), sp.pan, rnd(1.2, 2)); } }
       if (X.night() > 0.5 && !X.dead()) { if (J.ev) runEvent(dt); else { J.t -= dt; if (J.t <= 0) startEvent(); } } else if (J.ev) endEvent();

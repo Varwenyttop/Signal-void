@@ -897,10 +897,9 @@ function update(dt) {
   battery = Math.min(battery, maxBatt());
 
   // signals
-  const dnB = !!(window.DISHNET && DISHNET.blocked()); sigTimer -= dnB ? 0 : dt; if (sigTimer <= 0 && sigs.length < 4) { addSig(); sigTimer = rnd(18, 40); }
-  for (let i = sigs.length - 1; i >= 0; i--) { const s = sigs[i]; s.f += s.v * dt; if (s.f < 40 || s.f > 960) s.v = -s.v; s.life -= dnB ? 0 : dt; if (s.life <= 0) sigs.splice(i, 1); }
-  if (!dnB) updatePipeline(dt);
-  if (window.DISHNET) DISHNET.term(termOpen, view);
+  sigTimer -= dt; if (sigTimer <= 0 && sigs.length < 4) { addSig(); sigTimer = rnd(18, 40); }
+  for (let i = sigs.length - 1; i >= 0; i--) { const s = sigs[i]; s.f += s.v * dt; if (s.f < 40 || s.f > 960) s.v = -s.v; s.life -= dt; if (s.life <= 0) sigs.splice(i, 1); }
+  updatePipeline(dt);
   GFX.scrData.sigs = sigs.map(s => ({ f: s.f / 1000, amp: s.amp })); GFX.scrData.dec = stg('deco').length; GFX.scrData.pipe = [stg('raw').length, stg('fil').length + stg('autofil').length, stg('deco').length, stg('done').length]; GFX.scrData.tune = (+$('tune').value) / 1000;
   if (termOpen) { if (view === 'scan') drawSpec(); else if (view === 'filt') drawFilt(); else if (view === 'deco') drawSpectro(); qT -= dt; if (qT <= 0) { qT = 0.25; updateBars(); renderPipe(); } }
 
@@ -972,7 +971,7 @@ function loop(now) {
   try { update(dt); } catch (e) { console.error(e); }
   try { GFX.render(camera); } catch (e) { console.error(e); }
   if (started && !save.qManual && autoDrops < 3) {
-    perfWarm -= raw; if (perfWarm <= 0) { perfT += raw; perfAcc += raw; perfN++; if (perfT > 4) { if (perfAcc / perfN > 0.045 && GFX.q > 0) { autoDrops++; setQ(GFX.q - 1, true); toast('Графика снижена до «' + QN[GFX.q] + '» для плавности (можно изменить в терминале → Улучшения)', 5000); } perfT = 0; perfAcc = 0; perfN = 0; } }
+    perfWarm -= raw; if (perfWarm <= 0) { perfT += raw; perfAcc += raw; perfN++; if (perfT > 4) { if (perfAcc / perfN > 0.045 && GFX.q > 0 && (!GFX.dynScale || GFX.dynScale() < 0.65)) { autoDrops++; setQ(GFX.q - 1, true); toast('Графика снижена до «' + QN[GFX.q] + '» для плавности (можно изменить в терминале → Улучшения)', 5000); } perfT = 0; perfAcc = 0; perfN = 0; } }
   }
   requestAnimationFrame(loop);
 }
@@ -1693,7 +1692,6 @@ if (window.MIND_INIT) MIND_INIT({ THREE, scene, camera, P, GFX, hgt, ent: () => 
 if (false && window.BEASTS_INIT) BEASTS_INIT({ scene, camera, P, GFX, EXTRA, pan: (dx, dz) => panOf(dx, dz), noiseBurst, beep, noiseEvent: (x, z, r) => noiseEvent(x, z, r), noises: () => noises, tt: () => tt, night: () => (typeof E.night === 'number' ? E.night : (E.night ? 1 : 0)), insideCab, hgt, collide: (p, r) => collideAt(p, r, false), los: (a, b, c, d2) => losClear(a, b, c, d2), flash: () => flashOn, setFlash: v => { flashOn = v; if (!v) { spot.visible = false; beam.visible = false; } }, batt: () => battery, setBatt: v => { battery = v; }, stam: () => stamina, setStam: v => { stamina = v; }, power: () => power, startBlackout, nearFire, built: () => BLD.built, hid: () => !!hid, dead: () => dead, kill: () => { if (ent) { const h = ent.hunt; ent.hunt = true; die(); if (ent) ent.hunt = h; } else die(); }, screamer: (ms, v) => (window.SCARE ? SCARE.screamer(ms, v) : screamer(ms, v)), bump: v => { fearBoost = Math.max(fearBoost, v); }, main: () => ent, day: () => (save.quota && save.quota.day) || 1, greed: () => { const Qg = save.quota || { got: 0 }; return Math.min(1, Math.max(0, (Qg.got - need()) / Math.max(1, need()))); } });
 if (window.SFX_INIT) SFX_INIT({ THREE, scene, camera, P, GFX, EXTRA, hgt, toast, night: () => (typeof E.night === 'number' ? E.night : (E.night ? 1 : 0)), fear: () => fear, inCab: insideCab, term: () => termOpen, hid: () => !!hid, dead: () => dead, started: () => started, main: () => ent, day: () => (save.quota && save.quota.day) || 1, bump: v => { fearBoost = Math.max(fearBoost, v); }, busy: () => !!(hid || dead || !started) });
 if (window.TOWER_INIT) TOWER_INIT({ THREE, scene, GFX, EXTRA, P, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), night: () => (E && E.night) || 0 });
-if (window.DISHNET_INIT) DISHNET_INIT({ THREE, scene, GFX, EXTRA, P, getSave: () => save, persist, toast, beep, noise: (x, z, r) => noiseEvent(x, z, r), busy: () => !!(hid || dead || !started), started: () => started, night: () => (E && E.night) || 0 });
 applyUpgrades(); setDoorState('open');
 resize();
 requestAnimationFrame(loop);

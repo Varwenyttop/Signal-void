@@ -1,9 +1,9 @@
 // «Разум» монстра: хитрость поверх основного ИИ из game.js.
-// Обходит с тыла, портит генератор и тарелки, стучит в дверь и зовёт голосом, дышит за спиной.
+// Обходит с тыла, портит генератор, стучит в дверь и зовёт голосом, дышит за спиной.
 window.MIND_INIT = function (X) {
   const P = X.P, camera = X.camera, fw = new X.THREE.Vector3();
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const M = { sabT: rnd(70, 130), lureT: rnd(40, 80), dishT: 90, breathT: 3, sab: null, inT: 0 };
+  const M = { sabT: rnd(70, 130), lureT: rnd(40, 80), breathT: 3, sab: null, inT: 0 };
   const back = () => { camera.getWorldDirection(fw); const l = Math.hypot(fw.x, fw.z) || 1; return { x: -fw.x / l, z: -fw.z / l }; };
   // цель в режиме преследования: заходит за спину игрока, пока тот на него не смотрит
   function flank(k, gx, gz, d, seen) {
@@ -42,12 +42,6 @@ window.MIND_INIT = function (X) {
       M.lureT = rnd(55, 120);
       if (window.SFX) SFX.knockAt(0, 3.9);
       if (Math.random() < 0.5 && window.VOICE) setTimeout(() => VOICE.play('mon' + ((Math.random() * 32) | 0), 0.9), 2600);
-    }
-    // 3) портит тарелки на своём пути
-    M.dishT -= dt;
-    if (M.dishT <= 0 && window.DISHNET) {
-      const sts = DISHNET.stations();
-      for (let i = 0; i < sts.length; i++) if (sts[i].ok && Math.hypot(sts[i].x - gx, sts[i].z - gz) < 14) { if (DISHNET.breakStation(i)) { M.dishT = 200; if (window.SFX) SFX.thump(0.3, 0, 90); } break; }
     }
     // 4) дыхание за спиной, когда подкрадывается незамеченным
     if (['stalk', 'search'].includes(st) && d < 10 && !ent.seenNow && !hid) { M.breathT -= dt; if (M.breathT <= 0) { M.breathT = rnd(2.5, 4.5); if (window.SFX) SFX.breath(gx, gz); } }

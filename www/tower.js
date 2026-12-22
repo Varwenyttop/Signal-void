@@ -78,7 +78,6 @@ window.TOWER_INIT = function (E) {
     if (E.busy()) return near0 ? near0(p) : null;
     if (S.st === 0 && Math.hypot(p.x - footX, p.z - tz) < 1.8) return { label: () => 'залезть на вышку (вперёд — вверх, назад — вниз)', use: () => { S.st = 1; S.h = hMin; S.nt = 0; P.x = fx(S.h) + 0.62; P.z = tz; E.toast('🪜 Лезешь по лестнице: вперёд — вверх, назад — вниз', 3200); } };
     if (S.st === 2 && Math.hypot(P.x - deckP.x, P.z - deckP.z) < 1.15) return { label: () => 'спуститься по лестнице', use: () => { S.st = 1; S.h = HP - 0.05; S.nt = 0; } };
-    if (S.st === 2 && Math.hypot(P.x - consP.x, P.z - consP.z) < 1.4) return { label: () => 'обзорный пульт: связь с тарелками', use: () => { E.toast(window.DISHNET ? DISHNET.report() : 'Пульт не отвечает', 6500); E.beep(520, 0.08, 0.08); } };
     return near0 ? near0(p) : null;
   };
   const up0 = EXTRA.update;
@@ -94,7 +93,7 @@ window.TOWER_INIT = function (E) {
       const iy = inp.y; S.h += (Math.abs(iy) > 0.2 ? Math.sign(iy) * Math.min(1, Math.abs(iy) + 0.25) * 3.0 : 0) * dt;
       if (Math.abs(iy) > 0.2) { S.nt -= dt; if (S.nt <= 0) { S.nt = 1.2; E.noise(P.x, P.z, 18); E.beep(260 + Math.random() * 60, 0.03, 0.04); } }
       if (S.h <= hMin) { S.st = 0; P.x = footX + 0.5; P.z = tz; P.y = footY; S.px = 0; return; }
-      if (S.h >= HP) { S.st = 2; S.px = deckP.x; S.pz = deckP.z; E.toast('Ты на смотровой палубе. Пульт — у западного края.', 3500); }
+      if (S.h >= HP) { S.st = 2; S.px = deckP.x; S.pz = deckP.z; E.toast('Ты на смотровой палубе. Отсюда видно всю округу.', 3500); }
       else { P.x = S.px = fx(S.h) + 0.62; P.z = S.pz = tz; P.y = S.y = y0 + S.h; return; }
     }
     if (S.st === 2) {
